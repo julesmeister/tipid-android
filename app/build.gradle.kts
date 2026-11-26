@@ -23,10 +23,27 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        manifestPlaceholders["appAuthRedirectScheme"] = "tipid"
+
         buildConfigField(
             "String",
             "GRAPHQL_BASE_URL",
-            "\"https://example.invalid/graphql\""
+            "\"https://ti-21665fb7d85344e290d51f686dc5d06a.ecs.ap-southeast-1.on.aws/graphql\""
+        )
+        buildConfigField(
+            "String",
+            "COGNITO_CLIENT_ID",
+            "\"6210034sbojv4bsj5nh3g7lmkq\""
+        )
+        buildConfigField(
+            "String",
+            "COGNITO_DOMAIN",
+            "\"https://ap-southeast-136e2rlac6.auth.ap-southeast-1.amazoncognito.com\""
+        )
+        buildConfigField(
+            "String",
+            "COGNITO_REDIRECT_URI",
+            "\"tipid://auth/callback\""
         )
     }
 
@@ -83,6 +100,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.apollo.runtime)
+    implementation(libs.appauth.library)
 
     testImplementation(libs.junit)
     testImplementation(libs.androidx.room.testing)
@@ -94,4 +112,13 @@ dependencies {
 
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+apollo {
+    service("tipid") {
+        packageName.set("com.julesmeister.tipid.graphql")
+        schemaFiles.from(
+            file("src/main/graphql/schema.graphqls")
+        )
+    }
 }

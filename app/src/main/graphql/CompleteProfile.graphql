@@ -1,0 +1,16 @@
+mutation CompleteProfile(
+    $username: String!,
+    $displayName: String!
+) {
+    completeProfile(
+        input: {
+            username: $username,
+            displayName: $displayName
+        }
+    ) {
+        id
+        username
+        displayName
+        email
+    }
+}
