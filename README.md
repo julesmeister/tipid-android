@@ -120,10 +120,10 @@ GraphQL endpoint URL
 Authentication requirements
 ```
 
-The placeholder endpoint is:
+The endpoint is:
 
 ```text
-https://example.invalid/graphql
+https://ti-21665fb7d85344e290d51f686dc5d06a.ecs.ap-southeast-1.on.aws/graphql
 ```
 
 The `.invalid` domain is intentionally non-routable and prevents accidental calls to a real server.
