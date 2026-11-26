@@ -22,3 +22,5 @@ tipid_android_integration_snapshot.txt
 **/build/
 *.jks
 *.keystore
+app/build/
+keystore.properties
