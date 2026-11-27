@@ -68,6 +68,23 @@ fun HomeScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     var query by rememberSaveable { mutableStateOf("") }
+    var isExploreVisible by rememberSaveable { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val discoverPreferences = remember(context) {
+        context.getSharedPreferences("tipid_discover", android.content.Context.MODE_PRIVATE)
+    }
+    val discoverViewKey = "last_selected_view"
+    var discoverView by rememberSaveable {
+        val savedName = discoverPreferences.getString(discoverViewKey, null)
+        val savedView = DiscoverInlineView.entries.firstOrNull { it.name == savedName }
+        mutableStateOf(savedView ?: DiscoverInlineView.DASHBOARD)
+    }
+
+    androidx.activity.compose.BackHandler(
+        enabled = discoverView != DiscoverInlineView.DASHBOARD && !isExploreVisible
+    ) {
+        discoverView = DiscoverInlineView.DASHBOARD
+    }
 
     val today = remember { LocalDate.now() }
     val greeting = remember { DiscoverLogic.greeting(LocalTime.now().hour) }
@@ -90,120 +107,156 @@ fun HomeScreen(
 
     val spacing = TipidThemeTokens.spacing
 
-    TipidScreen(
-        contentPadding = PaddingValues(
-            horizontal = spacing.screenHorizontal,
-            vertical = spacing.small
-        ),
-        verticalArrangement = Arrangement.spacedBy(spacing.medium)
-    ) {
-        item {
-            CompactHeader(dateLine = dateLine, greeting = greeting)
-        }
-
-        item {
-            TipidSearchField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = "Search ingredients or groceries",
-                leadingIcon = {
-                    Icon(
-                        imageVector = TipidIcons.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            )
-        }
-
-        item {
-            KitchenSummaryCard(
-                items = sortedExpiring,
-                showHero = query.isBlank(),
-                pantryCount = uiState.pantryItemCount,
-                expiringCount = uiState.expiringItems.size,
-                toBuyCount = uiState.remainingGroceryItems.size
-            )
-        }
-
-        item {
-            CompactSection(title = "Use soon", meta = "Next 7 days") {
-                if (expiringItems.isEmpty()) {
-                    QuietNote(
-                        if (query.isBlank()) "Nothing is expiring this week."
-                        else "No expiring ingredients match \"$query\"."
-                    )
-                } else {
-                    val visible = expiringItems.take(ROW_LIMIT)
-                    visible.forEachIndexed { index, item ->
-                        PantryExpiryRow(
-                            item = item,
-                            today = today,
-                            showDivider = index < visible.lastIndex || expiringItems.size > ROW_LIMIT
-                        )
-                    }
-                    MoreNote(hidden = expiringItems.size - visible.size)
-                }
-            }
-        }
-
-        item {
-            CompactSection(
-                title = "Shopping",
-                meta = "${uiState.remainingGroceryItems.size} left to buy"
-            ) {
-                SpendBar(
-                    spent = uiState.actualSpentTotal,
-                    remainingEstimate = uiState.estimatedGroceryTotal
+    androidx.compose.runtime.key(discoverView) {
+        TipidScreen(
+            contentPadding = PaddingValues(
+                horizontal = spacing.screenHorizontal,
+                vertical = spacing.small
+            ),
+            verticalArrangement = Arrangement.spacedBy(spacing.medium)
+        ) {
+            item {
+                CompactHeader(
+                    dateLine = dateLine,
+                    greeting = greeting,
+                    onExploreClick = { isExploreVisible = true }
                 )
+            }
 
-                if (groceryItems.isEmpty()) {
-                    QuietNote(
-                        if (query.isBlank()) "Your shopping list is clear."
-                        else "No grocery items match \"$query\"."
-                    )
-                } else {
-                    val visible = groceryItems.take(ROW_LIMIT)
-                    visible.forEachIndexed { index, item ->
-                        GroceryRow(
-                            item = item,
-                            showDivider = index < visible.lastIndex || groceryItems.size > ROW_LIMIT
+            if (discoverView != DiscoverInlineView.DASHBOARD) {
+                discoverInlineItems(
+                    view = discoverView,
+                    onDashboard = { discoverView = DiscoverInlineView.DASHBOARD },
+                    cookToday = { CookTodayView(viewModel = viewModel) }
+                )
+                return@TipidScreen
+            }
+
+            item {
+                TipidSearchField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = "Search ingredients or groceries",
+                    leadingIcon = {
+                        Icon(
+                            imageVector = TipidIcons.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
-                    MoreNote(hidden = groceryItems.size - visible.size)
+                )
+            }
+
+            item {
+                KitchenSummaryCard(
+                    items = sortedExpiring,
+                    showHero = query.isBlank(),
+                    pantryCount = uiState.pantryItemCount,
+                    expiringCount = uiState.expiringItems.size,
+                    toBuyCount = uiState.remainingGroceryItems.size
+                )
+            }
+
+            item {
+                CompactSection(title = "Use soon", meta = "Next 7 days") {
+                    if (expiringItems.isEmpty()) {
+                        QuietNote(
+                            if (query.isBlank()) "Nothing is expiring this week."
+                            else "No expiring ingredients match \"$query\"."
+                        )
+                    } else {
+                        val visible = expiringItems.take(ROW_LIMIT)
+                        visible.forEachIndexed { index, item ->
+                            PantryExpiryRow(
+                                item = item,
+                                today = today,
+                                showDivider = index < visible.lastIndex || expiringItems.size > ROW_LIMIT
+                            )
+                        }
+                        MoreNote(hidden = expiringItems.size - visible.size)
+                    }
                 }
             }
-        }
 
-        item {
-            MealIdeasRow()
+            item {
+                CompactSection(
+                    title = "Shopping",
+                    meta = "${uiState.remainingGroceryItems.size} left to buy"
+                ) {
+                    SpendBar(
+                        spent = uiState.actualSpentTotal,
+                        remainingEstimate = uiState.estimatedGroceryTotal
+                    )
+
+                    if (groceryItems.isEmpty()) {
+                        QuietNote(
+                            if (query.isBlank()) "Your shopping list is clear."
+                            else "No grocery items match \"$query\"."
+                        )
+                    } else {
+                        val visible = groceryItems.take(ROW_LIMIT)
+                        visible.forEachIndexed { index, item ->
+                            GroceryRow(
+                                item = item,
+                                showDivider = index < visible.lastIndex || groceryItems.size > ROW_LIMIT
+                            )
+                        }
+                        MoreNote(hidden = groceryItems.size - visible.size)
+                    }
+                }
+            }
+
+            item {
+                MealIdeasRow()
+            }
         }
+    }
+
+    if (isExploreVisible) {
+        DiscoverExploreSheet(
+            selectedView = discoverView,
+            onDismiss = { isExploreVisible = false },
+            onSelectView = { next ->
+                discoverPreferences.edit().putString(discoverViewKey, next.name).apply()
+                discoverView = next
+                isExploreVisible = false
+            }
+        )
     }
 }
 
 @Composable
 private fun CompactHeader(
     dateLine: String,
-    greeting: String
+    greeting: String,
+    onExploreClick: () -> Unit
 ) {
-    Column(
-        modifier = Modifier.padding(top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(TipidThemeTokens.spacing.small),
+        verticalAlignment = Alignment.Top
     ) {
-        TipidEyebrow(text = dateLine)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            TipidEyebrow(text = dateLine)
 
-        Text(
-            text = greeting,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground
-        )
+            Text(
+                text = greeting,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
 
-        Text(
-            text = "Make the most of what you have.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+            Text(
+                text = "Make the most of what you have.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        DiscoverExploreButton(onClick = onExploreClick)
     }
 }
 

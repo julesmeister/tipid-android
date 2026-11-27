@@ -3,6 +3,9 @@ package com.julesmeister.tipid.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.julesmeister.tipid.domain.model.GroceryItem
+import com.julesmeister.tipid.domain.model.MealPlan
+import com.julesmeister.tipid.domain.repository.MealPlanRange
+import com.julesmeister.tipid.domain.repository.MealPlanRepository
 import com.julesmeister.tipid.domain.model.PantryItem
 import com.julesmeister.tipid.domain.repository.GroceryRepository
 import com.julesmeister.tipid.domain.repository.PantryRepository
@@ -11,13 +14,16 @@ import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     pantryRepository: PantryRepository,
-    groceryRepository: GroceryRepository
+    groceryRepository: GroceryRepository,
+    private val mealPlanRepository: MealPlanRepository
 ) : ViewModel() {
 
     private val today = LocalDate.now()
@@ -75,6 +81,13 @@ class HomeViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
         initialValue = HomeUiState()
     )
+
+    internal fun observeCookToday(date: LocalDate): Flow<CookTodayState> =
+        mealPlanRepository.observeRange(MealPlanRange(start = date, endInclusive = date))
+            .map<List<MealPlan>, CookTodayState> { meals ->
+                CookTodayState.Ready(meals.sortedBy { it.createdAt })
+            }
+            .catch { emit(CookTodayState.Unavailable) }
 
     private data class PantryData(
         val pantryCount: Int,
