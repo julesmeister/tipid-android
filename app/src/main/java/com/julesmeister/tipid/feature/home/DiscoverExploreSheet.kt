@@ -184,9 +184,19 @@ internal fun LazyListScope.discoverInlineItems(
     view: DiscoverInlineView,
     onDashboard: () -> Unit,
     cookToday: @Composable () -> Unit
-) {
+) {    if (view == DiscoverInlineView.STORE_PRICES) {
+        item(key = "discover-store-prices-view") {
+            DiscoverStorePricesView(onDashboard = onDashboard)
+        }
+        return
+    }
+
     if (view == DiscoverInlineView.COOK_TODAY) {
         item(key = "discover-cook-today-view") { cookToday() }
+        return
+    }
+    if (view == DiscoverInlineView.COMMUNITY) {
+        item(key = "discover-community-view") { DiscoverCommunityView(onDashboard = onDashboard) }
         return
     }
 
@@ -205,46 +215,10 @@ internal fun LazyListScope.discoverInlineItems(
     }
 
     when (view) {
-        DiscoverInlineView.COMMUNITY -> item { DiscoverCommunityContent() }
-        DiscoverInlineView.STORE_PRICES -> item { DiscoverStorePricesContent() }
-        DiscoverInlineView.DASHBOARD, DiscoverInlineView.COOK_TODAY -> Unit
-    }
-}
-
-private enum class CommunitySection(val label: String, val description: String) {
-    MEALS("Meals", "Meals that other households choose to share."),
-    GROCERIES("Groceries", "Grocery lists and shopping picks that people share."),
-    BUDGETS("Budgets", "Shared spending ranges, not private household totals."),
-    RATINGS("Ratings", "Meal ratings and feedback that people choose to share.")
-}
-
-@Composable
-private fun DiscoverCommunityContent() {
-    var section by rememberSaveable { mutableStateOf(CommunitySection.MEALS) }
-    val spacing = TipidThemeTokens.spacing
-
-    Column(verticalArrangement = Arrangement.spacedBy(spacing.medium)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(spacing.small)
-        ) {
-            CommunitySection.entries.forEach { option ->
-                FilterChip(
-                    selected = section == option,
-                    onClick = { section = option },
-                    label = { Text(option.label) }
-                )
-            }
-        }
-        TipidEditorialCard {
-            TipidEyebrow(text = section.label)
-            Text(section.description, style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Community data is not connected yet.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        DiscoverInlineView.STORE_PRICES -> Unit
+        DiscoverInlineView.DASHBOARD,
+        DiscoverInlineView.COOK_TODAY,
+        DiscoverInlineView.COMMUNITY -> Unit
     }
 }
 

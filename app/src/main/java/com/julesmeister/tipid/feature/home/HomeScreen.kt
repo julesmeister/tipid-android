@@ -94,10 +94,10 @@ fun HomeScreen(
         DiscoverLogic.filterPantry(uiState.expiringItems, "")
     }
     val expiringItems = remember(uiState.expiringItems, query) {
-        DiscoverLogic.filterPantry(uiState.expiringItems, query)
+        DiscoverLogic.filterPantry(uiState.expiringItems.filter { DiscoverSearch.score(query, it.name, listOf(it.category.displayName, if (it.isFrozen) "frozen" else "")) > 0 }, "")
     }
     val groceryItems = remember(uiState.remainingGroceryItems, query) {
-        DiscoverLogic.filterGroceries(uiState.remainingGroceryItems, query)
+        DiscoverLogic.filterGroceries(uiState.remainingGroceryItems.filter { DiscoverSearch.score(query, it.name, listOfNotNull(it.store)) > 0 }, "")
     }
 
     if (uiState.isLoading) {
@@ -133,19 +133,34 @@ fun HomeScreen(
             }
 
             item {
-                TipidSearchField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = "Search ingredients or groceries",
-                    leadingIcon = {
-                        Icon(
-                            imageVector = TipidIcons.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                DiscoverSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = "Search pantry, groceries, stores or categories"
                 )
+            }
+
+            item {
+                if (query.isBlank()) {
+                    DiscoverSearchSuggestions(
+                        label = "Quick search",
+                        suggestions = (
+                            sortedExpiring.map { it.name } +
+                                uiState.remainingGroceryItems.map { it.name } +
+                                sortedExpiring.map { it.category.displayName }
+                            ).distinct().take(8),
+                        onPick = { query = it }
+                    )
+                } else {
+                    DiscoverSearchSummary(
+                        query = query,
+                        parts = listOf(
+                            "${expiringItems.size} use soon",
+                            "${groceryItems.size} to buy"
+                        ),
+                        onClear = { query = "" }
+                    )
+                }
             }
 
             item {
