@@ -41,6 +41,18 @@ interface MealPlanDao {
         id: String
     ): Flow<MealPlanEntity?>
 
+    @Query(
+        """
+        SELECT *
+        FROM meal_plans
+        WHERE id = :id
+        LIMIT 1
+        """
+    )
+    suspend fun getById(
+        id: String
+    ): MealPlanEntity?
+
     @Upsert
     suspend fun upsert(
         entity: MealPlanEntity

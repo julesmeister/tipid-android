@@ -1,5 +1,7 @@
 package com.julesmeister.tipid.domain.model
 
+enum class GrocerySource { MANUAL, RECIPE, MIXED }
+
 data class GroceryItem(
     val id: String,
     val name: String,
@@ -12,5 +14,11 @@ data class GroceryItem(
     val addToPantry: Boolean,
     val purchasedAtEpochMillis: Long?,
     val createdAtEpochMillis: Long,
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    val source: GrocerySource = GrocerySource.MANUAL,
+    val sourceRecipeId: String? = null,
+    val sourceRecipeName: String? = null,
+    val requiredQuantity: Double? = null,
+    val pantryQuantityAtCreation: Double? = null,
+    val suggestedPurchaseQuantity: Double? = null
 )

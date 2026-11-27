@@ -1,5 +1,6 @@
 package com.julesmeister.tipid.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -17,5 +18,12 @@ data class GroceryEntity(
     val addToPantry: Boolean,
     val purchasedAtEpochMillis: Long?,
     val createdAtEpochMillis: Long,
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    @ColumnInfo(defaultValue = "'MANUAL'")
+    val source: String = "MANUAL",
+    val sourceRecipeId: String? = null,
+    val sourceRecipeName: String? = null,
+    val requiredQuantity: Double? = null,
+    val pantryQuantityAtCreation: Double? = null,
+    val suggestedPurchaseQuantity: Double? = null
 )

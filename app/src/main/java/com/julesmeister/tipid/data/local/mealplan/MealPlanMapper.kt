@@ -14,7 +14,12 @@ fun MealPlanEntity.toDomain(): MealPlan =
         servings = servings,
         note = note,
         createdAt = Instant.ofEpochMilli(createdAtEpochMilli),
-        updatedAt = Instant.ofEpochMilli(updatedAtEpochMilli)
+        updatedAt = Instant.ofEpochMilli(updatedAtEpochMilli),
+        recipeId = recipeId,
+        pantryCoverageAtPlanning =
+            pantryCoverageAtPlanning,
+        missingIngredientCountAtPlanning =
+            missingIngredientCountAtPlanning
     )
 
 fun MealPlan.toEntity(): MealPlanEntity =
@@ -26,5 +31,10 @@ fun MealPlan.toEntity(): MealPlanEntity =
         servings = servings,
         note = note?.trim()?.takeIf { it.isNotEmpty() },
         createdAtEpochMilli = createdAt.toEpochMilli(),
-        updatedAtEpochMilli = updatedAt.toEpochMilli()
+        updatedAtEpochMilli = updatedAt.toEpochMilli(),
+        recipeId = recipeId,
+        pantryCoverageAtPlanning =
+            pantryCoverageAtPlanning,
+        missingIngredientCountAtPlanning =
+            missingIngredientCountAtPlanning
     )

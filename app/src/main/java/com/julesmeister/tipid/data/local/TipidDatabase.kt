@@ -1,5 +1,8 @@
 package com.julesmeister.tipid.data.local
 
+import com.julesmeister.tipid.data.local.cooking.CookingDao
+import com.julesmeister.tipid.data.local.cooking.PantryConsumptionEntity
+import com.julesmeister.tipid.data.local.cooking.CookedMealEntity
 import com.julesmeister.tipid.data.local.mealplan.MealPlanDao
 import com.julesmeister.tipid.data.local.mealplan.MealPlanEntity
 
@@ -20,9 +23,11 @@ import com.julesmeister.tipid.data.local.purchase.PurchaseItemEntity
         MealPlanEntity::class,
         PurchaseEntity::class,
         PurchaseItemEntity::class,
-        PriceObservationEntity::class
+        PriceObservationEntity::class,
+        CookedMealEntity::class,
+        PantryConsumptionEntity::class
     ],
-    version = 4,
+    version = 7,
     exportSchema = true
 )
 abstract class TipidDatabase : RoomDatabase() {
@@ -38,4 +43,6 @@ abstract class TipidDatabase : RoomDatabase() {
     }
 
     abstract fun mealPlanDao(): MealPlanDao
+
+    abstract fun cookingDao(): CookingDao
 }

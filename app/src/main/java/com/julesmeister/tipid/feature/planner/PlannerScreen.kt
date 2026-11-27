@@ -102,6 +102,13 @@ fun PlannerScreen(
     }
 
     state.editor?.let { editor ->
+        val meal =
+            editor.mealId?.let { id ->
+                state.meals.firstOrNull {
+                    it.id == id
+                }
+            }
+
         CalendarMealSheet(
             editor = editor,
             onTitleChange = viewModel::updateEditorTitle,
@@ -109,8 +116,31 @@ fun PlannerScreen(
             onServingsChange = viewModel::updateEditorServings,
             onNoteChange = viewModel::updateEditorNote,
             onSave = viewModel::saveEditor,
-            onDelete = { editor.mealId?.let(viewModel::removeMeal) },
+            onDelete = {
+                editor.mealId?.let(
+                    viewModel::removeMeal
+                )
+            },
+            canCook =
+                meal?.recipeId != null,
+            onCook = {
+                meal?.let(
+                    viewModel::openCooking
+                )
+            },
             onDismiss = viewModel::closeEditor
+        )
+    }
+
+    state.cookingEditor?.let { editor ->
+        CookMealSheet(
+            editor = editor,
+            onQuantityChange =
+                viewModel::updateCookingQuantity,
+            onComplete =
+                viewModel::completeCooking,
+            onDismiss =
+                viewModel::closeCooking
         )
     }
 }

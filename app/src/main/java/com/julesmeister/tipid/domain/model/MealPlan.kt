@@ -18,5 +18,8 @@ data class MealPlan(
     val servings: Int,
     val note: String?,
     val createdAt: Instant,
-    val updatedAt: Instant
+    val updatedAt: Instant,
+    val recipeId: String? = null,
+    val pantryCoverageAtPlanning: Int? = null,
+    val missingIngredientCountAtPlanning: Int? = null
 )

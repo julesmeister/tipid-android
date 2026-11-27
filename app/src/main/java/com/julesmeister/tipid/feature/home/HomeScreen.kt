@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -223,7 +224,18 @@ fun HomeScreen(
             }
 
             item {
-                MealIdeasRow()
+                MealIdeasRow(
+                    onClick = {
+                        discoverPreferences.edit()
+                            .putString(
+                                discoverViewKey,
+                                DiscoverInlineView.MEAL_IDEAS.name
+                            )
+                            .apply()
+                        discoverView =
+                            DiscoverInlineView.MEAL_IDEAS
+                    }
+                )
             }
         }
     }
@@ -547,9 +559,18 @@ private fun SpendBar(
 }
 
 @Composable
-private fun MealIdeasRow() {
+private fun MealIdeasRow(
+    onClick: () -> Unit
+) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .clickable(
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClickLabel = "Open Pantry meal ideas",
+                onClick = onClick
+            ),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -575,7 +596,7 @@ private fun MealIdeasRow() {
                 )
 
                 Text(
-                    text = "Recipes matched to your pantry are on the way.",
+                    text = "Recipes ranked by Pantry coverage, freshness and recorded prices.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

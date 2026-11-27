@@ -22,6 +22,16 @@ interface PantryDao {
         """
         SELECT *
         FROM pantry_items
+        ORDER BY expiryDateEpochDay ASC,
+                 createdAtEpochMillis ASC
+        """
+    )
+    suspend fun getAll(): List<PantryEntity>
+
+    @Query(
+        """
+        SELECT *
+        FROM pantry_items
         WHERE id = :id
         LIMIT 1
         """

@@ -20,5 +20,8 @@ data class MealPlanEntity(
     val servings: Int,
     val note: String?,
     val createdAtEpochMilli: Long,
-    val updatedAtEpochMilli: Long
+    val updatedAtEpochMilli: Long,
+    val recipeId: String? = null,
+    val pantryCoverageAtPlanning: Int? = null,
+    val missingIngredientCountAtPlanning: Int? = null
 )

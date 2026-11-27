@@ -50,6 +50,7 @@ internal enum class DiscoverInlineView(val title: String, val subtitle: String) 
     DASHBOARD("Dashboard", "Your pantry, shopping and meal ideas"),
     COOK_TODAY("Cook today", "Today's Calendar meals and cooking details"),
     COMMUNITY("Community", "Shared meals, grocery picks, budgets and ratings"),
+    MEAL_IDEAS("Meal ideas", "Cook from your Pantry, freshness and recorded prices"),
     STORE_PRICES("Store prices", "Compare pack sizes and unit prices across stores")
 }
 
@@ -114,6 +115,7 @@ internal fun DiscoverExploreSheet(
                     DiscoverInlineView.DASHBOARD -> TipidIcons.Discover
                     DiscoverInlineView.COOK_TODAY -> TipidIcons.Meal
                     DiscoverInlineView.COMMUNITY -> TipidIcons.Profile
+                    DiscoverInlineView.MEAL_IDEAS -> TipidIcons.Meal
                     DiscoverInlineView.STORE_PRICES -> TipidIcons.Receipt
                 }
                 val onPick: (() -> Unit)? = if (switching) null else {
@@ -184,7 +186,17 @@ internal fun LazyListScope.discoverInlineItems(
     view: DiscoverInlineView,
     onDashboard: () -> Unit,
     cookToday: @Composable () -> Unit
-) {    if (view == DiscoverInlineView.STORE_PRICES) {
+) {
+    if (view == DiscoverInlineView.MEAL_IDEAS) {
+        item(key = "discover-pantry-recipes-view") {
+            DiscoverPantryRecipesView(
+                onDashboard = onDashboard
+            )
+        }
+        return
+    }
+
+    if (view == DiscoverInlineView.STORE_PRICES) {
         item(key = "discover-store-prices-view") {
             DiscoverStorePricesView(onDashboard = onDashboard)
         }
@@ -215,7 +227,8 @@ internal fun LazyListScope.discoverInlineItems(
     }
 
     when (view) {
-        DiscoverInlineView.STORE_PRICES -> Unit
+        DiscoverInlineView.STORE_PRICES,
+        DiscoverInlineView.MEAL_IDEAS -> Unit
         DiscoverInlineView.DASHBOARD,
         DiscoverInlineView.COOK_TODAY,
         DiscoverInlineView.COMMUNITY -> Unit

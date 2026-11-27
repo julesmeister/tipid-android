@@ -29,7 +29,10 @@ data class CalendarPlannedMeal(
     val title: String,
     val servings: Int,
     val note: String?,
-    val createdAt: Instant = Instant.EPOCH
+    val createdAt: Instant = Instant.EPOCH,
+    val recipeId: String? = null,
+    val pantryCoverageAtPlanning: Int? = null,
+    val missingIngredientCountAtPlanning: Int? = null
 )
 
 data class CalendarDayCell(

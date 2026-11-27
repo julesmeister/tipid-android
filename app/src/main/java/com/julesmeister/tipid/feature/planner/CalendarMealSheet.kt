@@ -51,6 +51,8 @@ internal fun CalendarMealSheet(
     onNoteChange: (String) -> Unit,
     onSave: () -> Unit,
     onDelete: () -> Unit,
+    canCook: Boolean,
+    onCook: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -146,6 +148,13 @@ internal fun CalendarMealSheet(
                 text = if (editor.isEditing) "Save changes" else "Add to calendar",
                 onClick = onSave
             )
+
+            if (editor.isEditing && canCook) {
+                TipidSecondaryButton(
+                    text = "Cook meal",
+                    onClick = onCook
+                )
+            }
 
             if (editor.isEditing) {
                 TipidSecondaryButton(

@@ -1,5 +1,14 @@
 package com.julesmeister.tipid.feature.planner
 
+import java.util.Locale
+import com.julesmeister.tipid.feature.home.PantryRecipeMatchingLogic
+import com.julesmeister.tipid.feature.home.DevelopmentRecipeCatalog
+import com.julesmeister.tipid.data.mapper.toEntity
+import com.julesmeister.tipid.data.mapper.toDomain
+import com.julesmeister.tipid.data.local.cooking.PantryConsumptionEntity
+import com.julesmeister.tipid.data.local.cooking.CookedMealEntity
+import com.julesmeister.tipid.data.local.TipidDatabase
+import androidx.room.withTransaction
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.julesmeister.tipid.domain.model.MealPlan
@@ -48,7 +57,9 @@ data class CalendarUiState(
     val useSoon: List<PantryItem> = emptyList(),
     val editor: CalendarMealEditor? = null,
     val isSaving: Boolean = false,
-    val persistenceError: String? = null
+    val persistenceError: String? = null,
+    val cookingEditor: CookMealEditor? = null,
+    val cookingMessage: String? = null
 )
 
 private data class CalendarSelectionState(
@@ -64,7 +75,8 @@ private data class CalendarPersistentContent(
 @HiltViewModel
 class CalendarViewModel @Inject constructor(
     private val mealPlanRepository: MealPlanRepository,
-    pantryRepository: PantryRepository
+    pantryRepository: PantryRepository,
+    private val database: TipidDatabase
 ) : ViewModel() {
 
     private val clock: Clock =
@@ -372,6 +384,338 @@ class CalendarViewModel @Inject constructor(
         }
     }
 
+    fun openCooking(
+        meal: CalendarPlannedMeal
+    ) {
+        val recipeId = meal.recipeId ?: return
+        val recipe =
+            DevelopmentRecipeCatalog.recipes
+                .firstOrNull {
+                    it.id == recipeId
+                } ?: return
+
+        viewModelScope.launch {
+            try {
+                val pantryItems =
+                    database.pantryDao()
+                        .getAll()
+                        .map { it.toDomain() }
+
+                val defaults =
+                    MealCookingLogic.defaultInputs(
+                        recipe = recipe,
+                        plannedServings =
+                            meal.servings
+                    )
+
+                val rows =
+                    defaults.map { input ->
+                        val available =
+                            pantryItems
+                                .filter {
+                                    PantryRecipeMatchingLogic
+                                        .namesMatch(
+                                            it.name,
+                                            input.ingredient
+                                                .productKey
+                                        ) &&
+                                        PantryRecipeMatchingLogic
+                                            .canConvert(
+                                                it.unit,
+                                                input.ingredient
+                                                    .unit
+                                            )
+                                }
+                                .sumOf {
+                                    PantryRecipeMatchingLogic
+                                        .convert(
+                                            it.quantity,
+                                            it.unit,
+                                            input.ingredient
+                                                .unit
+                                        ) ?: 0.0
+                                }
+
+                        CookingIngredientEditor(
+                            ingredient =
+                                input.ingredient,
+                            quantityText =
+                                formatCookingQuantity(
+                                    input.quantity
+                                ),
+                            availableQuantity =
+                                available
+                        )
+                    }
+
+                transient.update {
+                    it.copy(
+                        editor = null,
+                        cookingEditor =
+                            CookMealEditor(
+                                mealId = meal.id,
+                                recipeId = recipe.id,
+                                recipeName = recipe.name,
+                                servings = meal.servings,
+                                ingredients = rows
+                            ),
+                        persistenceError = null
+                    )
+                }
+            } catch (exception: Exception) {
+                transient.update {
+                    it.copy(
+                        persistenceError =
+                            exception.message
+                                ?: "Cooking could not be opened."
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateCookingQuantity(
+        ingredientKey: String,
+        value: String
+    ) {
+        val cleaned =
+            value.filter {
+                it.isDigit() ||
+                    it == '.' ||
+                    it == ','
+            }.replace(',', '.')
+                .take(12)
+
+        transient.update { state ->
+            state.copy(
+                cookingEditor =
+                    state.cookingEditor?.copy(
+                        ingredients =
+                            state.cookingEditor
+                                .ingredients
+                                .map { row ->
+                                    if (
+                                        row.ingredient
+                                            .productKey ==
+                                        ingredientKey
+                                    ) {
+                                        row.copy(
+                                            quantityText =
+                                                cleaned,
+                                            error = null
+                                        )
+                                    } else {
+                                        row
+                                    }
+                                },
+                        error = null
+                    )
+            )
+        }
+    }
+
+    fun closeCooking() {
+        transient.update {
+            it.copy(
+                cookingEditor = null
+            )
+        }
+    }
+
+    fun completeCooking() {
+        val editor =
+            transient.value.cookingEditor
+                ?: return
+
+        if (editor.isSaving) {
+            return
+        }
+
+        val inputs =
+            editor.ingredients.map { row ->
+                val quantity =
+                    row.quantityText
+                        .trim()
+                        .toDoubleOrNull()
+
+                require(
+                    quantity != null &&
+                        quantity.isFinite() &&
+                        quantity >= 0.0
+                ) {
+                    "Enter valid non-negative usage."
+                }
+
+                CookingIngredientInput(
+                    ingredient =
+                        row.ingredient,
+                    quantity =
+                        quantity
+                )
+            }
+
+        transient.update {
+            it.copy(
+                cookingEditor =
+                    editor.copy(
+                        isSaving = true,
+                        error = null
+                    )
+            )
+        }
+
+        viewModelScope.launch {
+            try {
+                val cookingId =
+                    UUID.randomUUID()
+                        .toString()
+
+                val result =
+                    database.withTransaction {
+                        val pantryEntities =
+                            database.pantryDao()
+                                .getAll()
+
+                        val pantryItems =
+                            pantryEntities.map {
+                                it.toDomain()
+                            }
+
+                        val provenance =
+                            database.cookingDao()
+                                .getCostProvenance(
+                                    pantryEntities.map {
+                                        it.id
+                                    }
+                                )
+
+                        val plan =
+                            MealCookingLogic
+                                .planConsumption(
+                                    inputs = inputs,
+                                    pantryItems =
+                                        pantryItems,
+                                    provenance =
+                                        provenance,
+                                    nowEpochMillis =
+                                        clock.millis()
+                                )
+
+                        if (
+                            plan.pantryUpdates
+                                .isNotEmpty()
+                        ) {
+                            database.pantryDao()
+                                .upsertAll(
+                                    plan.pantryUpdates
+                                        .map {
+                                            it.toEntity()
+                                        }
+                                )
+                        }
+
+                        plan.pantryDeletes
+                            .forEach {
+                                database.pantryDao()
+                                    .deleteById(it)
+                            }
+
+                        database.cookingDao()
+                            .insertCookedMeal(
+                                CookedMealEntity(
+                                    id = cookingId,
+                                    mealPlanId =
+                                        editor.mealId,
+                                    recipeId =
+                                        editor.recipeId,
+                                    recipeName =
+                                        editor.recipeName,
+                                    servings =
+                                        editor.servings,
+                                    cookedAtEpochMillis =
+                                        clock.millis(),
+                                    actualCost =
+                                        plan.actualCost,
+                                    costComplete =
+                                        plan.costComplete
+                                )
+                            )
+
+                        database.cookingDao()
+                            .insertConsumptions(
+                                plan.consumptions
+                                    .map { row ->
+                                        PantryConsumptionEntity(
+                                            id =
+                                                UUID.randomUUID()
+                                                    .toString(),
+                                            cookedMealId =
+                                                cookingId,
+                                            pantryItemId =
+                                                row.pantryItemId,
+                                            purchaseId =
+                                                row.purchaseId,
+                                            purchaseItemId =
+                                                row.purchaseItemId,
+                                            ingredientKey =
+                                                row.ingredientKey,
+                                            ingredientName =
+                                                row.ingredientName,
+                                            quantity =
+                                                row.quantity,
+                                            unit =
+                                                row.unit.name,
+                                            unitCost =
+                                                row.unitCost,
+                                            cost =
+                                                row.cost
+                                        )
+                                    }
+                            )
+
+                        plan
+                    }
+
+                val cost =
+                    if (
+                        result.costComplete &&
+                        result.actualCost != null
+                    ) {
+                        " Actual cost: " +
+                            String.format(
+                                Locale.US,
+                                "₱%.2f.",
+                                result.actualCost
+                            )
+                    } else {
+                        " Actual cost is partly unknown."
+                    }
+
+                transient.update {
+                    it.copy(
+                        cookingEditor = null,
+                        cookingMessage =
+                            editor.recipeName +
+                                " completed." +
+                                cost,
+                        persistenceError = null
+                    )
+                }
+            } catch (exception: Exception) {
+                transient.update {
+                    it.copy(
+                        cookingEditor =
+                            editor.copy(
+                                isSaving = false,
+                                error =
+                                    exception.message
+                                        ?: "Cooking could not be completed."
+                            )
+                    )
+                }
+            }
+        }
+    }
     fun removeMeal(
         id: String
     ) {
@@ -471,5 +815,10 @@ private fun MealPlan.toCalendarMeal():
         title = title,
         servings = servings,
         note = note,
-        createdAt = createdAt
+        createdAt = createdAt,
+        recipeId = recipeId,
+        pantryCoverageAtPlanning =
+            pantryCoverageAtPlanning,
+        missingIngredientCountAtPlanning =
+            missingIngredientCountAtPlanning
     )

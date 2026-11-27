@@ -1,5 +1,6 @@
 package com.julesmeister.tipid.data.mapper
 
+import com.julesmeister.tipid.domain.model.GrocerySource
 import com.julesmeister.tipid.data.local.entity.GroceryEntity
 import com.julesmeister.tipid.domain.model.GroceryItem
 import com.julesmeister.tipid.domain.model.PantryUnit
@@ -17,7 +18,13 @@ fun GroceryEntity.toDomain(): GroceryItem {
         addToPantry = addToPantry,
         purchasedAtEpochMillis = purchasedAtEpochMillis,
         createdAtEpochMillis = createdAtEpochMillis,
-        updatedAtEpochMillis = updatedAtEpochMillis
+        updatedAtEpochMillis = updatedAtEpochMillis,
+        source = GrocerySource.entries.firstOrNull { it.name == source } ?: GrocerySource.MANUAL,
+        sourceRecipeId = sourceRecipeId,
+        sourceRecipeName = sourceRecipeName,
+        requiredQuantity = requiredQuantity,
+        pantryQuantityAtCreation = pantryQuantityAtCreation,
+        suggestedPurchaseQuantity = suggestedPurchaseQuantity
     )
 }
 
@@ -34,7 +41,13 @@ fun GroceryItem.toEntity(): GroceryEntity {
         addToPantry = addToPantry,
         purchasedAtEpochMillis = purchasedAtEpochMillis,
         createdAtEpochMillis = createdAtEpochMillis,
-        updatedAtEpochMillis = updatedAtEpochMillis
+        updatedAtEpochMillis = updatedAtEpochMillis,
+        source = source.name,
+        sourceRecipeId = sourceRecipeId,
+        sourceRecipeName = sourceRecipeName,
+        requiredQuantity = requiredQuantity,
+        pantryQuantityAtCreation = pantryQuantityAtCreation,
+        suggestedPurchaseQuantity = suggestedPurchaseQuantity
     )
 }
 

@@ -1,5 +1,9 @@
 package com.julesmeister.tipid.di
 
+import com.julesmeister.tipid.data.local.cooking.CookingDao
+import com.julesmeister.tipid.data.local.MIGRATION_6_7
+import com.julesmeister.tipid.data.local.MIGRATION_5_6
+import com.julesmeister.tipid.data.local.MIGRATION_4_5
 import com.julesmeister.tipid.data.local.mealplan.MealPlanDao
 import com.julesmeister.tipid.data.local.MIGRATION_1_2
 import com.julesmeister.tipid.data.local.MIGRATION_2_3
@@ -31,7 +35,7 @@ object DatabaseModule {
             context,
             TipidDatabase::class.java,
             TipidDatabase.DATABASE_NAME
-        ).addMigrations(
+        ).addMigrations(MIGRATION_6_7, MIGRATION_5_6, MIGRATION_4_5, 
             MIGRATION_1_2,
             MIGRATION_2_3,
             MIGRATION_3_4
@@ -62,4 +66,9 @@ object DatabaseModule {
     fun provideMealPlanDao(
         database: TipidDatabase
     ): MealPlanDao = database.mealPlanDao()
+
+    @Provides
+    fun provideCookingDao(
+        database: TipidDatabase
+    ): CookingDao = database.cookingDao()
 }
