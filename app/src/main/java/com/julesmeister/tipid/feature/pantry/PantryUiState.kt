@@ -9,5 +9,9 @@ data class PantryUiState(
     val searchQuery: String = "",
     val selectedFilter: PantryFilter = PantryFilter.ALL,
     val isAddDialogVisible: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val isEditMode: Boolean = false,
+    val selectedIds: Set<String> = emptySet(),
+    val editingItem: PantryItem? = null,
+    val undoMessage: String? = null
 )

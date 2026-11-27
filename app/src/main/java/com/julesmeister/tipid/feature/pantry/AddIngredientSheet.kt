@@ -31,38 +31,54 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.julesmeister.tipid.domain.model.PantryCategory
+import com.julesmeister.tipid.domain.model.PantryItem
 import com.julesmeister.tipid.domain.model.PantryUnit
 import com.julesmeister.tipid.feature.home.DiscoverLogic
 import com.julesmeister.tipid.ui.components.TipidEyebrow
 import com.julesmeister.tipid.ui.components.TipidPrimaryButton
 import com.julesmeister.tipid.ui.theme.TipidThemeTokens
+import java.math.BigDecimal
 import java.time.LocalDate
 
+/**
+ * Create and update share one form. Pass [initial] to edit an existing item;
+ * its current expiry date is kept unless a new expiry option is chosen.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AddIngredientSheet(
     today: LocalDate,
     errorMessage: String?,
     onDismiss: () -> Unit,
-    onSave: (String, Double, PantryUnit, PantryCategory, LocalDate?, Boolean) -> Unit
+    onSave: (String, Double, PantryUnit, PantryCategory, LocalDate?, Boolean) -> Unit,
+    initial: PantryItem? = null
 ) {
     val spacing = TipidThemeTokens.spacing
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isEditing = initial != null
+    val keptExpiry = initial?.expiryDate
 
-    var name by rememberSaveable { mutableStateOf("") }
-    var quantityText by rememberSaveable { mutableStateOf("1") }
-    var unit by rememberSaveable { mutableStateOf(PantryUnit.entries.first()) }
+    var name by rememberSaveable { mutableStateOf(initial?.name ?: "") }
+    var quantityText by rememberSaveable {
+        mutableStateOf(initial?.let { editableQuantity(it.quantity) } ?: "1")
+    }
+    var unit by rememberSaveable { mutableStateOf(initial?.unit ?: PantryUnit.entries.first()) }
     var category by rememberSaveable {
         mutableStateOf(
-            PantryCategory.entries.firstOrNull { it.name == "OTHER" }
+            initial?.category
+                ?: PantryCategory.entries.firstOrNull { it.name == "OTHER" }
                 ?: PantryCategory.entries.first()
         )
     }
-    var expiry by rememberSaveable { mutableStateOf(ExpiryOption.NONE) }
-    var frozen by rememberSaveable { mutableStateOf(false) }
+    var expiry by rememberSaveable {
+        mutableStateOf<ExpiryOption?>(if (keptExpiry != null) null else ExpiryOption.NONE)
+    }
+    var frozen by rememberSaveable { mutableStateOf(initial?.isFrozen ?: false) }
     var localError by rememberSaveable { mutableStateOf<String?>(null) }
 
     val step = PantryFormLogic.stepFor(unit.name)
+    val expiryOptions: List<ExpiryOption?> =
+        if (keptExpiry != null) listOf<ExpiryOption?>(null) + ExpiryOption.entries else ExpiryOption.entries
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -86,7 +102,7 @@ internal fun AddIngredientSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     TipidEyebrow(text = "Pantry")
                     Text(
-                        text = "New ingredient",
+                        text = if (isEditing) "Edit ingredient" else "New ingredient",
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onBackground
                     )
@@ -144,11 +160,13 @@ internal fun AddIngredientSheet(
                 onSelect = { category = it }
             )
 
-            PantryOptionGroup(
+            PantryOptionGroup<ExpiryOption?>(
                 title = "Expires in",
-                options = ExpiryOption.entries,
+                options = expiryOptions,
                 selected = expiry,
-                label = { it.label },
+                label = { option ->
+                    option?.label ?: ("Keep " + PantryLogic.formatDate(keptExpiry ?: today))
+                },
                 onSelect = { expiry = it }
             )
 
@@ -166,26 +184,29 @@ internal fun AddIngredientSheet(
             }
 
             TipidPrimaryButton(
-                text = "Add to pantry",
+                text = if (isEditing) "Save changes" else "Add to pantry",
                 onClick = {
                     val quantity = PantryLogic.parseQuantity(quantityText)
+                    val option = expiry
+                    val resolvedExpiry =
+                        if (option == null) keptExpiry else PantryLogic.expiryDate(today, option)
                     when {
                         name.isBlank() -> localError = "Enter an ingredient name."
                         quantity == null -> localError = "Enter a quantity greater than zero."
-                        else -> onSave(
-                            name.trim(),
-                            quantity,
-                            unit,
-                            category,
-                            PantryLogic.expiryDate(today, expiry),
-                            frozen
-                        )
+                        else -> onSave(name.trim(), quantity, unit, category, resolvedExpiry, frozen)
                     }
                 }
             )
         }
     }
 }
+
+private fun editableQuantity(value: Double): String =
+    if (value % 1.0 == 0.0) {
+        value.toLong().toString()
+    } else {
+        BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
+    }
 
 @Composable
 private fun SheetHandle() {

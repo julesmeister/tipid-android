@@ -12,8 +12,10 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @HiltViewModel
@@ -21,48 +23,49 @@ class PantryViewModel @Inject constructor(
     private val repository: PantryRepository
 ) : ViewModel() {
 
+    private data class PantryTransient(
+        val isAddDialogVisible: Boolean = false,
+        val errorMessage: String? = null,
+        val isEditMode: Boolean = false,
+        val selectedIds: Set<String> = emptySet(),
+        val editingItem: PantryItem? = null,
+        val undoItems: List<PantryItem> = emptyList(),
+        val undoMessage: String? = null
+    )
+
     private val searchQuery = MutableStateFlow("")
     private val selectedFilter = MutableStateFlow(PantryFilter.ALL)
-    private val isAddDialogVisible = MutableStateFlow(false)
-    private val errorMessage = MutableStateFlow<String?>(null)
+    private val transient = MutableStateFlow(PantryTransient())
 
-    val uiState = combine(
+    val uiState: StateFlow<PantryUiState> = combine(
         repository.observeAll(),
         searchQuery,
         selectedFilter,
-        isAddDialogVisible,
-        errorMessage
-    ) { items, query, filter, dialogVisible, error ->
+        transient
+    ) { items, query, filter, local ->
         val today = LocalDate.now()
-        val expirationLimit = today.plusDays(7)
+        val expirationLimit = today.plusDays(PantryLogic.EXPIRY_WINDOW_DAYS)
 
         val filteredItems = items
             .filter { item ->
                 query.isBlank() ||
-                        item.name.contains(
-                            other = query,
-                            ignoreCase = true
-                        ) ||
-                        item.category.displayName.contains(
-                            other = query,
-                            ignoreCase = true
-                        )
+                    item.name.contains(query, ignoreCase = true) ||
+                    item.category.displayName.contains(query, ignoreCase = true)
             }
             .filter { item ->
                 when (filter) {
                     PantryFilter.ALL -> true
-
                     PantryFilter.EXPIRING -> {
                         val expiryDate = item.expiryDate
-
                         expiryDate != null &&
-                                !expiryDate.isBefore(today) &&
-                                !expiryDate.isAfter(expirationLimit)
+                            !expiryDate.isBefore(today) &&
+                            !expiryDate.isAfter(expirationLimit)
                     }
-
                     PantryFilter.FROZEN -> item.isFrozen
                 }
             }
+
+        val existingIds = items.mapTo(HashSet()) { it.id }
 
         PantryUiState(
             isLoading = false,
@@ -70,8 +73,12 @@ class PantryViewModel @Inject constructor(
             visibleItems = filteredItems,
             searchQuery = query,
             selectedFilter = filter,
-            isAddDialogVisible = dialogVisible,
-            errorMessage = error
+            isAddDialogVisible = local.isAddDialogVisible,
+            errorMessage = local.errorMessage,
+            isEditMode = local.isEditMode && items.isNotEmpty(),
+            selectedIds = local.selectedIds.filterTo(HashSet()) { it in existingIds },
+            editingItem = local.editingItem,
+            undoMessage = local.undoMessage
         )
     }.stateIn(
         scope = viewModelScope,
@@ -79,29 +86,86 @@ class PantryViewModel @Inject constructor(
         initialValue = PantryUiState()
     )
 
-    fun onSearchQueryChanged(
-        query: String
-    ) {
+    fun onSearchQueryChanged(query: String) {
         searchQuery.value = query
     }
 
-    fun onFilterSelected(
-        filter: PantryFilter
-    ) {
+    fun onFilterSelected(filter: PantryFilter) {
         selectedFilter.value = filter
     }
 
     fun showAddDialog() {
-        isAddDialogVisible.value = true
+        transient.update { it.copy(isAddDialogVisible = true, errorMessage = null) }
     }
 
     fun hideAddDialog() {
-        isAddDialogVisible.value = false
+        transient.update { it.copy(isAddDialogVisible = false, errorMessage = null) }
     }
 
     fun clearError() {
-        errorMessage.value = null
+        transient.update { it.copy(errorMessage = null) }
     }
+
+    fun toggleEditMode() {
+        transient.update { local ->
+            if (local.isEditMode) {
+                local.copy(isEditMode = false, selectedIds = emptySet())
+            } else {
+                local.copy(isEditMode = true, selectedIds = emptySet())
+            }
+        }
+    }
+
+    fun exitEditMode() {
+        transient.update { it.copy(isEditMode = false, selectedIds = emptySet()) }
+    }
+
+    fun enterEditModeWith(id: String) {
+        transient.update { it.copy(isEditMode = true, selectedIds = setOf(id)) }
+    }
+
+    fun toggleSelection(id: String) {
+        transient.update { local ->
+            val next = if (id in local.selectedIds) local.selectedIds - id else local.selectedIds + id
+            local.copy(selectedIds = next)
+        }
+    }
+
+    fun toggleGroup(ids: List<String>) {
+        if (ids.isEmpty()) return
+        transient.update { local ->
+            val allSelected = local.selectedIds.containsAll(ids)
+            val next = if (allSelected) local.selectedIds - ids.toSet() else local.selectedIds + ids
+            local.copy(selectedIds = next)
+        }
+    }
+
+    fun setSelection(ids: Set<String>) {
+        transient.update { it.copy(selectedIds = ids) }
+    }
+
+    fun startEditing(item: PantryItem) {
+        transient.update { it.copy(editingItem = item, errorMessage = null) }
+    }
+
+    fun stopEditing() {
+        transient.update { it.copy(editingItem = null, errorMessage = null) }
+    }
+
+    fun dismissUndo() {
+        transient.update { it.copy(undoItems = emptyList(), undoMessage = null) }
+    }
+
+    private fun setError(message: String) {
+        transient.update { it.copy(errorMessage = message) }
+    }
+
+    private fun validationProblem(name: String, quantity: Double): String? =
+        when {
+            name.isBlank() -> "Ingredient name is required."
+            quantity <= 0.0 || quantity.isNaN() || quantity.isInfinite() -> "Quantity must be greater than zero."
+            else -> null
+        }
 
     fun addItem(
         name: String,
@@ -112,21 +176,14 @@ class PantryViewModel @Inject constructor(
         isFrozen: Boolean
     ) {
         val cleanName = name.trim()
-
-        if (cleanName.isBlank()) {
-            errorMessage.value = "Ingredient name is required."
-            return
-        }
-
-        if (quantity <= 0.0) {
-            errorMessage.value = "Quantity must be greater than zero."
+        validationProblem(cleanName, quantity)?.let { problem ->
+            setError(problem)
             return
         }
 
         viewModelScope.launch {
             runCatching {
-                val currentTime = System.currentTimeMillis()
-
+                val now = System.currentTimeMillis()
                 repository.save(
                     PantryItem(
                         id = UUID.randomUUID().toString(),
@@ -136,29 +193,130 @@ class PantryViewModel @Inject constructor(
                         category = category,
                         expiryDate = expiryDate,
                         isFrozen = isFrozen,
-                        createdAtEpochMillis = currentTime,
-                        updatedAtEpochMillis = currentTime
+                        createdAtEpochMillis = now,
+                        updatedAtEpochMillis = now
                     )
                 )
             }.onSuccess {
-                errorMessage.value = null
-                isAddDialogVisible.value = false
+                transient.update { it.copy(isAddDialogVisible = false, errorMessage = null) }
             }.onFailure { throwable ->
-                errorMessage.value =
-                    throwable.message ?: "Unable to add ingredient."
+                setError(throwable.message ?: "Unable to add ingredient.")
             }
         }
     }
 
-    fun deleteItem(
-        id: String
+    fun updateItem(
+        id: String,
+        name: String,
+        quantity: Double,
+        unit: PantryUnit,
+        category: PantryCategory,
+        expiryDate: LocalDate?,
+        isFrozen: Boolean
     ) {
+        val cleanName = name.trim()
+        validationProblem(cleanName, quantity)?.let { problem ->
+            setError(problem)
+            return
+        }
+
+        val existing = uiState.value.allItems.firstOrNull { it.id == id }
+            ?: transient.value.editingItem?.takeIf { it.id == id }
+
+        if (existing == null) {
+            setError("This ingredient no longer exists.")
+            return
+        }
+
         viewModelScope.launch {
             runCatching {
-                repository.deleteById(id)
+                repository.save(
+                    existing.copy(
+                        name = cleanName,
+                        quantity = quantity,
+                        unit = unit,
+                        category = category,
+                        expiryDate = expiryDate,
+                        isFrozen = isFrozen,
+                        updatedAtEpochMillis = System.currentTimeMillis()
+                    )
+                )
+            }.onSuccess {
+                transient.update {
+                    it.copy(editingItem = null, errorMessage = null, selectedIds = emptySet())
+                }
             }.onFailure { throwable ->
-                errorMessage.value =
-                    throwable.message ?: "Unable to remove ingredient."
+                setError(throwable.message ?: "Unable to save changes.")
+            }
+        }
+    }
+
+    fun deleteItem(id: String) {
+        deleteItems(listOf(id))
+    }
+
+    fun deleteSelected() {
+        deleteItems(transient.value.selectedIds)
+    }
+
+    fun deleteItems(ids: Collection<String>) {
+        val idSet = ids.toSet()
+        if (idSet.isEmpty()) return
+
+        val current = uiState.value.allItems
+        val snapshot = current.filter { it.id in idSet }
+        val removesEverything = snapshot.isNotEmpty() && snapshot.size == current.size
+
+        viewModelScope.launch {
+            runCatching {
+                idSet.forEach { repository.deleteById(it) }
+            }.onSuccess {
+                val message = when {
+                    snapshot.isEmpty() -> null
+                    snapshot.size == 1 -> "Removed ${snapshot.first().name}"
+                    else -> "Removed ${snapshot.size} ingredients"
+                }
+                transient.update { local ->
+                    local.copy(
+                        selectedIds = local.selectedIds - idSet,
+                        isEditMode = local.isEditMode && !removesEverything,
+                        undoItems = snapshot,
+                        undoMessage = message
+                    )
+                }
+            }.onFailure { throwable ->
+                setError(throwable.message ?: "Unable to remove ingredients.")
+            }
+        }
+    }
+
+    fun undoDelete() {
+        val items = transient.value.undoItems
+        transient.update { it.copy(undoItems = emptyList(), undoMessage = null) }
+        if (items.isEmpty()) return
+
+        viewModelScope.launch {
+            runCatching {
+                repository.saveAll(items)
+            }.onFailure { throwable ->
+                setError(throwable.message ?: "Unable to restore ingredients.")
+            }
+        }
+    }
+
+    fun setFrozenForSelected(frozen: Boolean) {
+        val selected = transient.value.selectedIds
+        val targets = uiState.value.allItems.filter { it.id in selected }
+        if (targets.isEmpty()) return
+
+        viewModelScope.launch {
+            runCatching {
+                val now = System.currentTimeMillis()
+                repository.saveAll(
+                    targets.map { it.copy(isFrozen = frozen, updatedAtEpochMillis = now) }
+                )
+            }.onFailure { throwable ->
+                setError(throwable.message ?: "Unable to update storage.")
             }
         }
     }
