@@ -91,15 +91,15 @@ fun AccountScreen(
             }
         }
 
-        item {
-            ProfileGroup(title = "Security") {
-                TipidListRow(
-                    title = "Sign-in",
-                    supportingText = "Handled by Amazon Cognito. Tipid never stores your password.",
-                    showDivider = false
-                )
-            }
-        }
+//        item {
+//            ProfileGroup(title = "Security") {
+//                TipidListRow(
+//                    title = "Sign-in",
+//                    supportingText = "Handled by Amazon Cognito. Tipid never stores your password.",
+//                    showDivider = false
+//                )
+//            }
+//        }
 
         item {
             ProfileGroup(title = "About") {

@@ -120,38 +120,50 @@ private fun MainTipidApp(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            Column {
+            val bottomBanner =
                 when (state) {
-                    AppUiState.Guest -> AccountBanner(
-                        title = "Browsing as a guest",
-                        message = "Sign in to sync your pantry and plan meals.",
-                        actionLabel = "Sign in",
-                        onAction = onRequestSignIn
-                    )
+                    AppUiState.Guest -> {
+                        com.julesmeister.tipid.ui.navigation.TipidBottomBanner(
+                            title = "Browsing as a guest",
+                            message = "Sign in to sync your pantry and plan meals.",
+                            actionLabel = "Sign in",
+                            onAction = onRequestSignIn
+                        )
+                    }
 
-                    is AppUiState.Error -> AccountBanner(
-                        title = "Couldn't load your profile",
-                        message = state.message,
-                        actionLabel = "Retry",
-                        onAction = onRetry
-                    )
+                    is AppUiState.Error -> {
+                        com.julesmeister.tipid.ui.navigation.TipidBottomBanner(
+                            title = "Couldn't load your profile",
+                            message = state.message,
+                            actionLabel = "Retry",
+                            onAction = onRetry
+                        )
+                    }
 
-                    else -> Unit
+                    else -> null
                 }
 
-                TipidFloatingNavigationBar(
-                    items = navItems,
-                    selectedKey = currentRoute,
-                    onItemSelected = { item -> navigateTo(item.key) },
-                    onAddClick = {
-                        if (isSignedIn) {
-                            isAddSheetVisible = true
-                        } else {
-                            onRequestSignIn()
-                        }
+            com.julesmeister.tipid.ui.navigation.TipidBottomNavigation(
+                items = navItems.map { item ->
+                    com.julesmeister.tipid.ui.navigation.TipidBottomNavItem(
+                        key = item.key,
+                        label = item.label,
+                        icon = item.icon
+                    )
+                },
+                selectedKey = currentRoute,
+                onItemSelected = { item ->
+                    navigateTo(item.key)
+                },
+                onAddClick = {
+                    if (isSignedIn) {
+                        isAddSheetVisible = true
+                    } else {
+                        onRequestSignIn()
                     }
-                )
-            }
+                },
+                banner = bottomBanner
+            )
         }
     ) { innerPadding ->
         TipidNavHost(
