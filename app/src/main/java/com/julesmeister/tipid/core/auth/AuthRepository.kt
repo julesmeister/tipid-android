@@ -25,7 +25,7 @@ class AuthRepository @Inject constructor(
     suspend fun signIn(email: String, password: String): Result<Unit> =
         runCatching {
             when (val result = client.signIn(email, password)) {
-                is SignInResult.Success -> save(result.tokens, email)
+                is SignInResult.Success -> refreshMutex.withLock { save(result.tokens, email) }
                 is SignInResult.ChallengeRequired -> throw CognitoException(
                     result.challenge,
                     "This account needs an extra sign-in step that Tipid doesn't support yet."
@@ -86,8 +86,11 @@ class AuthRepository @Inject constructor(
     }
 
     suspend fun signOut() {
-        val refreshToken = stored?.refreshToken
-        clearSession()
+        val refreshToken = refreshMutex.withLock {
+            val token = stored?.refreshToken
+            clearSession()
+            token
+        }
         if (refreshToken != null) {
             runCatching { client.revoke(refreshToken) }
         }

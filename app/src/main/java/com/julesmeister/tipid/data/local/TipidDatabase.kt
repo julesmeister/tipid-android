@@ -1,4 +1,6 @@
 package com.julesmeister.tipid.data.local
+import com.julesmeister.tipid.data.local.purchase.PurchaseSyncOutboxDao
+import com.julesmeister.tipid.data.local.purchase.PurchaseSyncOutboxEntity
 
 import com.julesmeister.tipid.data.local.cooking.CookingDao
 import com.julesmeister.tipid.data.local.cooking.PantryConsumptionEntity
@@ -25,9 +27,10 @@ import com.julesmeister.tipid.data.local.purchase.PurchaseItemEntity
         PurchaseItemEntity::class,
         PriceObservationEntity::class,
         CookedMealEntity::class,
-        PantryConsumptionEntity::class
+        PantryConsumptionEntity::class,
+        PurchaseSyncOutboxEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class TipidDatabase : RoomDatabase() {
@@ -37,6 +40,7 @@ abstract class TipidDatabase : RoomDatabase() {
     abstract fun groceryDao(): GroceryDao
 
     abstract fun purchaseDao(): PurchaseDao
+    abstract fun purchaseSyncOutboxDao(): PurchaseSyncOutboxDao
 
     companion object {
         const val DATABASE_NAME = "tipid.db"

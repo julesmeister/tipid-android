@@ -1,0 +1,41 @@
+query PullPurchases {
+    purchases {
+        purchases {
+            id
+            storeName
+            purchasedAtEpochDay
+            currency
+            declaredTotal
+            source
+            createdAtEpochMillis
+            items {
+                id
+                purchaseId
+                pantryItemId
+                name
+                normalizedName
+                quantity
+                unit
+                category
+                linePrice
+                estimatedShelfLifeDays
+                estimatedExpiryEpochDay
+            }
+            observations {
+                id
+                purchaseId
+                purchaseItemId
+                normalizedName
+                displayName
+                storeName
+                currency
+                packQuantity
+                unit
+                packPrice
+                unitPrice
+                observedAtEpochDay
+                createdAtEpochMillis
+            }
+        }
+    }
+}

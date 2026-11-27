@@ -1,0 +1,6 @@
+mutation PushPurchase($input: PurchaseSyncInput!) {
+    pushPurchase(input: $input) {
+        purchaseId
+        updatedAtEpochMillis
+    }
+}

@@ -17,6 +17,14 @@ class AuthorizationInterceptor @Inject constructor(
         request: HttpRequest,
         chain: HttpInterceptorChain
     ): HttpResponse {
+        val pinned = request.headers.filter { it.name.equals("Authorization", ignoreCase = true) }
+        if (pinned.isNotEmpty()) {
+            val active = authRepository.session.value.accessToken
+            if (active == null || pinned.singleOrNull()?.value != "Bearer $active") {
+                throw java.io.IOException("The session changed before the purchase upload.")
+            }
+            return chain.proceed(request)
+        }
         val accessToken =
             authRepository.freshAccessToken()
 

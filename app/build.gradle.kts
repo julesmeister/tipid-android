@@ -77,6 +77,7 @@ room {
 }
 
 dependencies {
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
     coreLibraryDesugaring(libs.android.desugar.jdk.libs)
 
     implementation(platform(libs.androidx.compose.bom))

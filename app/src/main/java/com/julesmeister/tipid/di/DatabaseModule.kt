@@ -40,6 +40,7 @@ object DatabaseModule {
             MIGRATION_2_3,
             MIGRATION_3_4
         )
+            .addMigrations(com.julesmeister.tipid.data.local.purchase.MIGRATION_7_8)
             .build()
     }
 

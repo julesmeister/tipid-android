@@ -1,4 +1,6 @@
 package com.julesmeister.tipid.feature.receipt
+import com.julesmeister.tipid.data.local.purchase.PurchaseSyncOutboxEntity
+import com.julesmeister.tipid.data.sync.PurchaseSyncScheduler
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -41,7 +43,8 @@ data class ReceiptImportUiState(
 class ReceiptImportViewModel @Inject constructor(
     private val pantryRepository: PantryRepository,
     private val purchaseDao: PurchaseDao,
-    private val database: TipidDatabase
+    private val database: TipidDatabase,
+    private val purchaseSyncScheduler: PurchaseSyncScheduler
 ) : ViewModel() {
     private val state = MutableStateFlow(ReceiptImportUiState())
     val uiState = state.asStateFlow()
@@ -50,7 +53,12 @@ class ReceiptImportViewModel @Inject constructor(
         if (!state.value.isSaving) state.value = ReceiptImportUiState()
     }
 
-    fun choosePaste() = edit { it.copy(step = ReceiptImportStep.PASTE) }
+    private var draftSyncOwner: String? = null
+
+    fun choosePaste() {
+        draftSyncOwner = purchaseSyncScheduler.currentOwner()
+        edit { it.copy(step = ReceiptImportStep.PASTE) }
+    }
 
     fun back() = edit {
         when (it.step) {
@@ -130,6 +138,7 @@ class ReceiptImportViewModel @Inject constructor(
             return
         }
 
+        val syncOwner = draftSyncOwner?.takeIf { it == purchaseSyncScheduler.currentOwner() }
         state.value = current.copy(isSaving = true, saveError = null)
 
         viewModelScope.launch {
@@ -245,6 +254,12 @@ class ReceiptImportViewModel @Inject constructor(
                         observations = observations
                     )
                     pantryRepository.saveAll(pantryItems)
+                    if (syncOwner != null) {
+                        database.purchaseSyncOutboxDao().enqueue(
+                            PurchaseSyncOutboxEntity(purchase.id, syncOwner, "PENDING", 0,
+                                purchase.createdAtEpochMillis, null)
+                        )
+                    }
                 }
                 state.update {
                     it.copy(
@@ -252,6 +267,8 @@ class ReceiptImportViewModel @Inject constructor(
                         importedCount = pantryItems.size
                     )
                 }
+
+                if (syncOwner != null) purchaseSyncScheduler.kick()
             } catch (cancelled: CancellationException) {
                 state.update { it.copy(isSaving = false) }
                 throw cancelled

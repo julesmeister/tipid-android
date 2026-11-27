@@ -1,4 +1,6 @@
 package com.julesmeister.tipid
+import kotlinx.coroutines.flow.collect
+import com.julesmeister.tipid.data.sync.PurchaseSyncScheduler
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -17,7 +19,8 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class AppViewModel @Inject constructor(
     private val authRepository: AuthRepository,
-    private val userProfileRepository: UserProfileRepository
+    private val userProfileRepository: UserProfileRepository,
+    private val purchaseSyncScheduler: PurchaseSyncScheduler
 ) : ViewModel() {
 
     private val mutableUiState = MutableStateFlow<AppUiState>(AppUiState.Loading)
@@ -25,6 +28,13 @@ class AppViewModel @Inject constructor(
     val uiState: StateFlow<AppUiState> = mutableUiState.asStateFlow()
 
     init {
+        purchaseSyncScheduler.scheduleRecovery()
+        viewModelScope.launch {
+            authRepository.session.map { purchaseSyncScheduler.ownerOf(it.accessToken) }
+                .distinctUntilChanged().collect { owner ->
+                    if (owner != null) purchaseSyncScheduler.kick()
+                }
+        }
         viewModelScope.launch {
             authRepository.session
                 .map { it.isAuthenticated }

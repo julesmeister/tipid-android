@@ -98,6 +98,30 @@ interface PurchaseDao {
         ORDER BY name COLLATE NOCASE ASC
         """
     )
+    suspend fun getPurchaseItems(
+        purchaseId: String
+    ): List<PurchaseItemEntity>
+
+    @Query(
+        """
+        SELECT *
+        FROM price_observations
+        WHERE purchaseId = :purchaseId
+        ORDER BY createdAtEpochMillis ASC
+        """
+    )
+    suspend fun getPurchaseObservations(
+        purchaseId: String
+    ): List<PriceObservationEntity>
+
+    @Query(
+        """
+        SELECT *
+        FROM purchase_items
+        WHERE purchaseId = :purchaseId
+        ORDER BY name COLLATE NOCASE ASC
+        """
+    )
     fun observePurchaseItems(
         purchaseId: String
     ): Flow<List<PurchaseItemDetailRow>>
