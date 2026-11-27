@@ -1,5 +1,8 @@
 package com.julesmeister.tipid.data.local
 
+import com.julesmeister.tipid.data.local.mealplan.MealPlanDao
+import com.julesmeister.tipid.data.local.mealplan.MealPlanEntity
+
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import com.julesmeister.tipid.data.local.dao.GroceryDao
@@ -8,11 +11,10 @@ import com.julesmeister.tipid.data.local.entity.GroceryEntity
 import com.julesmeister.tipid.data.local.entity.PantryEntity
 
 @Database(
-    entities = [
-        PantryEntity::class,
-        GroceryEntity::class
-    ],
-    version = 1,
+    entities = [PantryEntity::class,
+        GroceryEntity::class,
+        MealPlanEntity::class],
+    version = 2,
     exportSchema = true
 )
 abstract class TipidDatabase : RoomDatabase() {
@@ -24,4 +26,6 @@ abstract class TipidDatabase : RoomDatabase() {
     companion object {
         const val DATABASE_NAME = "tipid.db"
     }
+
+    abstract fun mealPlanDao(): MealPlanDao
 }

@@ -1,20 +1,28 @@
 package com.julesmeister.tipid.feature.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,12 +45,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.julesmeister.tipid.domain.model.GroceryItem
 import com.julesmeister.tipid.domain.model.PantryItem
 import com.julesmeister.tipid.ui.components.TipidArtwork
-import com.julesmeister.tipid.ui.components.TipidEditorialCard
+import com.julesmeister.tipid.ui.components.TipidEyebrow
 import com.julesmeister.tipid.ui.components.TipidFullScreenLoading
-import com.julesmeister.tipid.ui.components.TipidListRow
 import com.julesmeister.tipid.ui.components.TipidScreen
 import com.julesmeister.tipid.ui.components.TipidSearchField
-import com.julesmeister.tipid.ui.components.TipidSection
 import com.julesmeister.tipid.ui.components.TipidStatusDot
 import com.julesmeister.tipid.ui.icons.TipidIcons
 import com.julesmeister.tipid.ui.theme.TipidThemeTokens
@@ -52,6 +58,8 @@ import java.time.LocalTime
 // Artwork is always light-toned, so overlay text uses fixed ink in both themes.
 private val ArtworkInk = Color(0xFF1A1A18)
 private val ArtworkInkSoft = Color(0xFF4A4740)
+
+private const val ROW_LIMIT = 5
 
 @Composable
 fun HomeScreen(
@@ -68,11 +76,9 @@ fun HomeScreen(
     val sortedExpiring = remember(uiState.expiringItems) {
         DiscoverLogic.filterPantry(uiState.expiringItems, "")
     }
-
     val expiringItems = remember(uiState.expiringItems, query) {
         DiscoverLogic.filterPantry(uiState.expiringItems, query)
     }
-
     val groceryItems = remember(uiState.remainingGroceryItems, query) {
         DiscoverLogic.filterGroceries(uiState.remainingGroceryItems, query)
     }
@@ -82,9 +88,17 @@ fun HomeScreen(
         return
     }
 
-    TipidScreen {
+    val spacing = TipidThemeTokens.spacing
+
+    TipidScreen(
+        contentPadding = PaddingValues(
+            horizontal = spacing.screenHorizontal,
+            vertical = spacing.small
+        ),
+        verticalArrangement = Arrangement.spacedBy(spacing.medium)
+    ) {
         item {
-            DiscoverHeader(dateLine = dateLine, greeting = greeting)
+            CompactHeader(dateLine = dateLine, greeting = greeting)
         }
 
         item {
@@ -97,20 +111,16 @@ fun HomeScreen(
                         imageVector = TipidIcons.Search,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             )
         }
 
-        if (query.isBlank()) {
-            item {
-                KitchenHero(items = sortedExpiring)
-            }
-        }
-
         item {
-            SummaryStrip(
+            KitchenSummaryCard(
+                items = sortedExpiring,
+                showHero = query.isBlank(),
                 pantryCount = uiState.pantryItemCount,
                 expiringCount = uiState.expiringItems.size,
                 toBuyCount = uiState.remainingGroceryItems.size
@@ -118,36 +128,30 @@ fun HomeScreen(
         }
 
         item {
-            TipidSection(
-                title = "USE SOON",
-                supportingText = "Within the next 7 days"
-            ) {
+            CompactSection(title = "Use soon", meta = "Next 7 days") {
                 if (expiringItems.isEmpty()) {
                     QuietNote(
-                        if (query.isBlank()) {
-                            "Nothing is expiring this week."
-                        } else {
-                            "No expiring ingredients match \"$query\"."
-                        }
+                        if (query.isBlank()) "Nothing is expiring this week."
+                        else "No expiring ingredients match \"$query\"."
                     )
                 } else {
-                    Column {
-                        expiringItems.forEachIndexed { index, item ->
-                            PantryExpiryRow(
-                                item = item,
-                                today = today,
-                                showDivider = index < expiringItems.lastIndex
-                            )
-                        }
+                    val visible = expiringItems.take(ROW_LIMIT)
+                    visible.forEachIndexed { index, item ->
+                        PantryExpiryRow(
+                            item = item,
+                            today = today,
+                            showDivider = index < visible.lastIndex || expiringItems.size > ROW_LIMIT
+                        )
                     }
+                    MoreNote(hidden = expiringItems.size - visible.size)
                 }
             }
         }
 
         item {
-            TipidSection(
-                title = "SHOPPING",
-                supportingText = "${uiState.remainingGroceryItems.size} items left to buy"
+            CompactSection(
+                title = "Shopping",
+                meta = "${uiState.remainingGroceryItems.size} left to buy"
             ) {
                 SpendBar(
                     spent = uiState.actualSpentTotal,
@@ -156,106 +160,61 @@ fun HomeScreen(
 
                 if (groceryItems.isEmpty()) {
                     QuietNote(
-                        if (query.isBlank()) {
-                            "Your shopping list is clear."
-                        } else {
-                            "No grocery items match \"$query\"."
-                        }
+                        if (query.isBlank()) "Your shopping list is clear."
+                        else "No grocery items match \"$query\"."
                     )
                 } else {
-                    val visible = groceryItems.take(5)
-                    Column {
-                        visible.forEachIndexed { index, item ->
-                            GroceryRow(item = item, showDivider = index < visible.lastIndex)
-                        }
+                    val visible = groceryItems.take(ROW_LIMIT)
+                    visible.forEachIndexed { index, item ->
+                        GroceryRow(
+                            item = item,
+                            showDivider = index < visible.lastIndex || groceryItems.size > ROW_LIMIT
+                        )
                     }
+                    MoreNote(hidden = groceryItems.size - visible.size)
                 }
             }
         }
 
         item {
-            MealIdeasCard()
+            MealIdeasRow()
         }
     }
 }
 
 @Composable
-private fun DiscoverHeader(
+private fun CompactHeader(
     dateLine: String,
     greeting: String
 ) {
     Column(
-        modifier = Modifier.padding(top = TipidThemeTokens.spacing.small),
-        verticalArrangement = Arrangement.spacedBy(TipidThemeTokens.spacing.micro)
+        modifier = Modifier.padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Text(
-            text = dateLine,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            letterSpacing = 1.4.sp
-        )
+        TipidEyebrow(text = dateLine)
 
         Text(
             text = greeting,
-            style = MaterialTheme.typography.displaySmall,
+            style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground
         )
 
         Text(
             text = "Make the most of what you have.",
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
 
+/**
+ * One card replaces the tall hero plus the separate stats strip.
+ * The artwork band collapses smoothly while searching.
+ */
 @Composable
-private fun KitchenHero(
-    items: List<PantryItem>
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(4f / 3f)
-            .clip(MaterialTheme.shapes.extraLarge)
-    ) {
-        TipidArtwork(
-            modifier = Modifier.fillMaxSize(),
-            seed = items.size
-        )
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(TipidThemeTokens.spacing.large),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = "YOUR KITCHEN TODAY",
-                style = MaterialTheme.typography.labelSmall,
-                color = ArtworkInkSoft,
-                letterSpacing = 1.4.sp
-            )
-
-            Text(
-                text = DiscoverLogic.heroTitle(items.size),
-                style = MaterialTheme.typography.headlineSmall,
-                color = ArtworkInk
-            )
-
-            Text(
-                text = DiscoverLogic.heroSubtitle(items),
-                style = MaterialTheme.typography.bodyMedium,
-                color = ArtworkInkSoft,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun SummaryStrip(
+private fun KitchenSummaryCard(
+    items: List<PantryItem>,
+    showHero: Boolean,
     pantryCount: Int,
     expiringCount: Int,
     toBuyCount: Int
@@ -266,17 +225,66 @@ private fun SummaryStrip(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = TipidThemeTokens.spacing.medium),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            StatCell(value = pantryCount, label = "In pantry", modifier = Modifier.weight(1f))
-            StripDivider()
-            StatCell(value = expiringCount, label = "Expiring", modifier = Modifier.weight(1f))
-            StripDivider()
-            StatCell(value = toBuyCount, label = "To buy", modifier = Modifier.weight(1f))
+        Column {
+            AnimatedVisibility(
+                visible = showHero,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(112.dp)
+                ) {
+                    TipidArtwork(
+                        modifier = Modifier.fillMaxSize(),
+                        seed = items.size
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "YOUR KITCHEN TODAY",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ArtworkInkSoft,
+                            letterSpacing = 1.4.sp
+                        )
+
+                        Text(
+                            text = DiscoverLogic.heroTitle(items.size),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = ArtworkInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Text(
+                            text = DiscoverLogic.heroSubtitle(items),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ArtworkInkSoft,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StatCell(value = pantryCount, label = "In pantry", modifier = Modifier.weight(1f))
+                StripDivider()
+                StatCell(value = expiringCount, label = "Expiring", modifier = Modifier.weight(1f))
+                StripDivider()
+                StatCell(value = toBuyCount, label = "To buy", modifier = Modifier.weight(1f))
+            }
         }
     }
 }
@@ -289,18 +297,17 @@ private fun StatCell(
 ) {
     Column(
         modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = value.toString(),
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface
         )
 
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -311,9 +318,109 @@ private fun StripDivider() {
     Box(
         modifier = Modifier
             .width(1.dp)
-            .height(32.dp)
+            .height(24.dp)
             .background(MaterialTheme.colorScheme.outlineVariant)
     )
+}
+
+/** Eyebrow title and inline meta above one hairline card that holds compact rows. */
+@Composable
+private fun CompactSection(
+    title: String,
+    meta: String,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TipidEyebrow(text = title, modifier = Modifier.weight(1f))
+
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                content = content
+            )
+        }
+    }
+}
+
+/** Single-line row: dot, name, inline detail, right-aligned meta. */
+@Composable
+private fun CompactRow(
+    title: String,
+    detail: String,
+    meta: String?,
+    dotColor: Color?,
+    showDivider: Boolean
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 44.dp)
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (dotColor != null) {
+                TipidStatusDot(color = dotColor)
+            }
+
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+
+            if (!meta.isNullOrBlank()) {
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        if (showDivider) {
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+        }
+    }
 }
 
 @Composable
@@ -327,7 +434,10 @@ private fun SpendBar(
 
     val share = DiscoverLogic.spentShare(spent, remainingEstimate)
 
-    Column(verticalArrangement = Arrangement.spacedBy(TipidThemeTokens.spacing.extraSmall)) {
+    Column(
+        modifier = Modifier.padding(vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
@@ -335,7 +445,7 @@ private fun SpendBar(
             Text(
                 text = "Spent " + DiscoverLogic.formatPeso(spent),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onBackground
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             Text(
@@ -361,37 +471,47 @@ private fun SpendBar(
             )
         }
     }
+
+    HorizontalDivider(
+        thickness = 1.dp,
+        color = MaterialTheme.colorScheme.outlineVariant
+    )
 }
 
 @Composable
-private fun MealIdeasCard() {
-    TipidEditorialCard {
+private fun MealIdeasRow() {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(TipidThemeTokens.spacing.medium),
+            modifier = Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(64.dp)
+                    .size(40.dp)
                     .clip(MaterialTheme.shapes.medium)
             ) {
                 TipidArtwork(modifier = Modifier.fillMaxSize(), seed = 2)
             }
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Meal ideas",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
 
                 Text(
-                    text = "Recipes matched to what's in your pantry are on the way.",
+                    text = "Recipes matched to your pantry are on the way.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -402,9 +522,23 @@ private fun MealIdeasCard() {
 private fun QuietNote(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(vertical = TipidThemeTokens.spacing.small)
+        modifier = Modifier.padding(vertical = 12.dp)
+    )
+}
+
+@Composable
+private fun MoreNote(hidden: Int) {
+    if (hidden <= 0) {
+        return
+    }
+
+    Text(
+        text = "+$hidden more",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = 10.dp)
     )
 }
 
@@ -421,14 +555,14 @@ private fun PantryExpiryRow(
         ExpiryUrgency.NONE -> MaterialTheme.colorScheme.outline
     }
 
-    TipidListRow(
+    val frozen = if (item.isFrozen) " \u00B7 frozen" else ""
+
+    CompactRow(
         title = item.name,
-        supportingText =
-            DiscoverLogic.formatQuantity(item.quantity) + " " +
-                DiscoverLogic.formatUnit(item.unit.name) +
-                if (item.isFrozen) " \u00B7 frozen" else "",
-        metadata = DiscoverLogic.expiryLabel(today, item.expiryDate),
-        leading = { TipidStatusDot(color = dotColor) },
+        detail = DiscoverLogic.formatQuantity(item.quantity) + " " +
+            DiscoverLogic.formatUnit(item.unit.name) + frozen,
+        meta = DiscoverLogic.expiryLabel(today, item.expiryDate),
+        dotColor = dotColor,
         showDivider = showDivider
     )
 }
@@ -438,12 +572,12 @@ private fun GroceryRow(
     item: GroceryItem,
     showDivider: Boolean
 ) {
-    TipidListRow(
+    CompactRow(
         title = item.name,
-        supportingText =
-            DiscoverLogic.formatQuantity(item.quantity) + " " +
-                DiscoverLogic.formatUnit(item.unit.name),
-        metadata = item.estimatedPrice?.let { DiscoverLogic.formatPeso(it) },
+        detail = DiscoverLogic.formatQuantity(item.quantity) + " " +
+            DiscoverLogic.formatUnit(item.unit.name),
+        meta = item.estimatedPrice?.let { price -> DiscoverLogic.formatPeso(price) },
+        dotColor = null,
         showDivider = showDivider
     )
 }

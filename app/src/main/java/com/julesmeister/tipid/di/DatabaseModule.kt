@@ -1,5 +1,8 @@
 package com.julesmeister.tipid.di
 
+import com.julesmeister.tipid.data.local.mealplan.MealPlanDao
+import com.julesmeister.tipid.data.local.MIGRATION_1_2
+
 import android.content.Context
 import androidx.room.Room
 import com.julesmeister.tipid.data.local.TipidDatabase
@@ -25,7 +28,8 @@ object DatabaseModule {
             context,
             TipidDatabase::class.java,
             TipidDatabase.DATABASE_NAME
-        ).build()
+        ).addMigrations(MIGRATION_1_2)
+            .build()
     }
 
     @Provides
@@ -41,4 +45,9 @@ object DatabaseModule {
     ): GroceryDao {
         return database.groceryDao()
     }
+
+    @Provides
+    fun provideMealPlanDao(
+        database: TipidDatabase
+    ): MealPlanDao = database.mealPlanDao()
 }

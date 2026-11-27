@@ -1,0 +1,140 @@
+package com.julesmeister.tipid.feature.receipt
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.julesmeister.tipid.domain.model.PantryCategory
+import com.julesmeister.tipid.domain.model.PantryItem
+import com.julesmeister.tipid.domain.model.PantryUnit
+import com.julesmeister.tipid.domain.repository.PantryRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
+import java.util.UUID
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class ReceiptImportStep { CHOOSE, PASTE, REVIEW }
+
+data class ReceiptImportUiState(
+    val step: ReceiptImportStep = ReceiptImportStep.CHOOSE,
+    val rawText: String = "",
+    val issues: List<ReceiptParseIssue> = emptyList(),
+    val warnings: List<String> = emptyList(),
+    val draft: ReceiptDraft? = null,
+    val items: List<ReceiptReviewItem> = emptyList(),
+    val isSaving: Boolean = false,
+    val saveError: String? = null,
+    val importedCount: Int? = null
+)
+
+@HiltViewModel
+class ReceiptImportViewModel @Inject constructor(
+    private val pantryRepository: PantryRepository
+) : ViewModel() {
+    private val state = MutableStateFlow(ReceiptImportUiState())
+    val uiState = state.asStateFlow()
+
+    fun reset() {
+        if (!state.value.isSaving) state.value = ReceiptImportUiState()
+    }
+
+    fun choosePaste() = edit { it.copy(step = ReceiptImportStep.PASTE) }
+
+    fun back() = edit {
+        when (it.step) {
+            ReceiptImportStep.REVIEW -> it.copy(step = ReceiptImportStep.PASTE, saveError = null)
+            ReceiptImportStep.PASTE -> it.copy(step = ReceiptImportStep.CHOOSE)
+            ReceiptImportStep.CHOOSE -> it
+        }
+    }
+
+    fun updateRawText(text: String) = edit {
+        it.copy(rawText = text, issues = emptyList(), warnings = emptyList(), draft = null, items = emptyList())
+    }
+
+    fun parse() {
+        val current = state.value
+        if (current.step != ReceiptImportStep.PASTE || current.isSaving) return
+        if (current.draft != null) {
+            state.value = current.copy(step = ReceiptImportStep.REVIEW)
+            return
+        }
+        val result = ReceiptTextParser.parse(current.rawText)
+        val draft = result.draft
+        state.value = if (draft == null) {
+            current.copy(issues = result.issues, warnings = result.warnings)
+        } else {
+            current.copy(
+                step = ReceiptImportStep.REVIEW,
+                draft = draft,
+                issues = emptyList(),
+                warnings = result.warnings,
+                items = draft.items.map {
+                    ReceiptReviewItem(
+                        it.key, it.name, ReceiptTextParser.formatNumber(it.quantity),
+                        it.unit, it.category, it.price, it.expiresInDays
+                    )
+                }
+            )
+        }
+    }
+
+    fun updateName(key: Int, name: String) = updateItem(key) { it.copy(name = name) }
+    fun updateQuantity(key: Int, value: String) = updateItem(key) { it.copy(quantityText = value) }
+    fun setUnit(key: Int, unit: PantryUnit) = updateItem(key) { it.copy(unit = unit) }
+    fun setCategory(key: Int, category: PantryCategory) = updateItem(key) { it.copy(category = category) }
+    fun removeItem(key: Int) = edit { current ->
+        current.copy(items = current.items.filterNot { it.key == key }, saveError = null)
+    }
+
+    fun confirm(today: LocalDate) {
+        val current = state.value
+        if (current.step != ReceiptImportStep.REVIEW || current.isSaving || current.importedCount != null) return
+        val problem = ReceiptReviewRules.firstProblem(current.items)
+        if (problem != null) {
+            state.value = current.copy(saveError = problem)
+            return
+        }
+
+        state.value = current.copy(isSaving = true, saveError = null)
+        viewModelScope.launch {
+            try {
+                val now = System.currentTimeMillis()
+                val items = current.items.map { item ->
+                    PantryItem(
+                        id = UUID.randomUUID().toString(),
+                        name = item.name.trim(),
+                        quantity = requireNotNull(ReceiptTextParser.quantity(item.quantityText)),
+                        unit = item.unit,
+                        category = item.category,
+                        expiryDate = item.expiresInDays?.let { today.plusDays(it) },
+                        isFrozen = false,
+                        createdAtEpochMillis = now,
+                        updatedAtEpochMillis = now
+                    )
+                }
+                pantryRepository.saveAll(items)
+                state.update { it.copy(isSaving = false, importedCount = items.size) }
+            } catch (cancelled: CancellationException) {
+                state.update { it.copy(isSaving = false) }
+                throw cancelled
+            } catch (failure: Exception) {
+                state.update { it.copy(isSaving = false, saveError = "Could not save the items. Please try again.") }
+            }
+        }
+    }
+
+    private fun edit(transform: (ReceiptImportUiState) -> ReceiptImportUiState) {
+        state.update { if (it.isSaving || it.importedCount != null) it else transform(it) }
+    }
+
+    private fun updateItem(key: Int, transform: (ReceiptReviewItem) -> ReceiptReviewItem) = edit { current ->
+        current.copy(
+            items = current.items.map { if (it.key == key) transform(it) else it },
+            saveError = null
+        )
+    }
+}

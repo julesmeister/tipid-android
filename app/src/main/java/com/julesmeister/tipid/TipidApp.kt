@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -97,6 +98,7 @@ private fun MainTipidApp(
     val currentRoute = backStackEntry?.destination?.route
 
     var isAddSheetVisible by rememberSaveable { mutableStateOf(false) }
+    var isReceiptImportVisible by rememberSaveable { mutableStateOf(false) }
 
     val navItems = TipidDestination.primary.map { destination ->
         TipidNavItem(
@@ -116,8 +118,13 @@ private fun MainTipidApp(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    val addBackdropScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isAddSheetVisible) 0.985f else 1f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 280),
+        label = "addBackdropScale"
+    )
+
+    Scaffold(        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             val bottomBanner =
@@ -172,75 +179,52 @@ private fun MainTipidApp(
             profile = profile,
             onRequestSignIn = onRequestSignIn,
             onSignOut = onSignOut,
-            modifier = Modifier.padding(innerPadding)
+            modifier = Modifier
+                .padding(innerPadding)
+                .graphicsLayer {
+                    scaleX = addBackdropScale
+                    scaleY = addBackdropScale
+                }
         )
     }
 
-    if (isAddSheetVisible) {
-        ModalBottomSheet(
-            onDismissRequest = { isAddSheetVisible = false },
-            containerColor = MaterialTheme.colorScheme.background
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = TipidThemeTokens.spacing.screenHorizontal)
-                    .padding(bottom = TipidThemeTokens.spacing.extraLarge),
-                verticalArrangement = Arrangement.spacedBy(TipidThemeTokens.spacing.small)
-            ) {
-                Text(
-                    text = "Add to Tipid",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+    if (isSignedIn && isAddSheetVisible) {
+        com.julesmeister.tipid.ui.add.TipidAddSheet(
+            onDismiss = { isAddSheetVisible = false },
+            onAction = { action ->
+                isAddSheetVisible = false
 
-                Text(
-                    text = "What would you like to record?",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                when (action) {
+                    com.julesmeister.tipid.ui.add.TipidAddAction.RECEIPT -> {
+                        isReceiptImportVisible = true
+                    }
 
-                TipidActionTile(
-                    label = "Pantry item",
-                    supportingText = "Record ingredients you already have",
-                    onClick = {
-                        isAddSheetVisible = false
+                    com.julesmeister.tipid.ui.add.TipidAddAction.INGREDIENT -> {
                         navigateTo(TipidDestination.Pantry.route)
-                    },
-                    icon = {
-                        Icon(
-                            imageVector = TipidIcons.Pantry,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
                     }
-                )
 
-                TipidActionTile(
-                    label = "Meal plan",
-                    supportingText = "Schedule meals on your calendar",
-                    onClick = {
-                        isAddSheetVisible = false
+                    com.julesmeister.tipid.ui.add.TipidAddAction.MEAL -> {
                         navigateTo(TipidDestination.Calendar.route)
-                    },
-                    icon = {
-                        Icon(
-                            imageVector = TipidIcons.Calendar,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
                     }
-                )
 
-                TipidNotice(
-                    title = "Receipt scanning",
-                    message = "Coming soon. Scanned receipts will always be reviewed before anything is added to your pantry."
-                )
+                    com.julesmeister.tipid.ui.add.TipidAddAction.GROCERY -> Unit
+                }
             }
-        }
+        )
+    }
+
+    if (isSignedIn && isReceiptImportVisible) {
+        com.julesmeister.tipid.feature.receipt.ReceiptImportSheet(
+            onDismiss = {
+                isReceiptImportVisible = false
+            },
+            onImported = {
+                isReceiptImportVisible = false
+                navigateTo(TipidDestination.Pantry.route)
+            }
+        )
     }
 }
-
 @Composable
 private fun AccountBanner(
     title: String,
