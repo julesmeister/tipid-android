@@ -1,188 +1,128 @@
 package com.julesmeister.tipid.core.auth
 
-import android.content.Context
-import android.content.Intent
-import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.suspendCancellableCoroutine
-import net.openid.appauth.AuthState
-import net.openid.appauth.AuthorizationException
-import net.openid.appauth.AuthorizationRequest
-import net.openid.appauth.AuthorizationResponse
-import net.openid.appauth.AuthorizationService
-import net.openid.appauth.ResponseTypeValues
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Singleton
 class AuthRepository @Inject constructor(
-    @ApplicationContext
-    context: Context,
+    private val client: CognitoAuthClient,
     private val tokenStore: TokenStore
 ) {
-    private val authorizationService =
-        AuthorizationService(context)
+    private val refreshMutex = Mutex()
 
-    private var authState =
-        tokenStore.read()
+    @Volatile
+    private var stored: StoredSession? = tokenStore.read()
 
-    private val mutableSession =
-        MutableStateFlow(
-            AuthSession(
-                isAuthenticated =
-                    authState.isAuthorized,
-                accessToken =
-                    authState.accessToken
-            )
-        )
+    private val mutableSession = MutableStateFlow(stored.toAuthSession())
 
-    val session: StateFlow<AuthSession> =
-        mutableSession.asStateFlow()
+    val session: StateFlow<AuthSession> = mutableSession.asStateFlow()
 
-    fun createAuthorizationIntent(): Intent {
-        val request =
-            AuthorizationRequest.Builder(
-                AuthConfig.serviceConfiguration,
-                AuthConfig.CLIENT_ID,
-                ResponseTypeValues.CODE,
-                AuthConfig.redirectUri
-            )
-                .setScopes(AuthConfig.scopes)
-                .build()
-
-        return authorizationService
-            .getAuthorizationRequestIntent(
-                request
-            )
-    }
-
-    suspend fun handleAuthorizationResult(
-        intent: Intent?
-    ): Result<Unit> {
-        if (intent == null) {
-            return Result.failure(
-                IllegalStateException(
-                    "No Cognito authorization result was returned."
+    suspend fun signIn(email: String, password: String): Result<Unit> =
+        runCatching {
+            when (val result = client.signIn(email, password)) {
+                is SignInResult.Success -> save(result.tokens, email)
+                is SignInResult.ChallengeRequired -> throw CognitoException(
+                    result.challenge,
+                    "This account needs an extra sign-in step that Tipid doesn't support yet."
                 )
-            )
+            }
         }
 
-        val response =
-            AuthorizationResponse.fromIntent(
-                intent
-            )
+    suspend fun signUp(email: String, password: String, displayName: String): Result<Unit> =
+        runCatching { client.signUp(email, password, displayName) }
 
-        val exception =
-            AuthorizationException.fromIntent(
-                intent
-            )
+    suspend fun confirmSignUp(email: String, code: String): Result<Unit> =
+        runCatching { client.confirmSignUp(email, code) }
 
-        if (response == null) {
-            return Result.failure(
-                exception
-                    ?: IllegalStateException(
-                        "Cognito authorization failed."
-                    )
-            )
-        }
+    suspend fun resendCode(email: String): Result<Unit> =
+        runCatching { client.resendConfirmationCode(email) }
 
-        authState =
-            AuthState(
-                response,
-                exception
-            )
+    suspend fun requestPasswordReset(email: String): Result<Unit> =
+        runCatching { client.forgotPassword(email) }
 
-        tokenStore.write(authState)
+    suspend fun confirmPasswordReset(email: String, code: String, newPassword: String): Result<Unit> =
+        runCatching { client.confirmForgotPassword(email, code, newPassword) }
 
-        return exchangeAuthorizationCode(
-            response
-        )
-    }
-
+    /*
+     * Returns a valid access token, refreshing it with the refresh token when
+     * it is about to expire. Used by the Apollo AuthorizationInterceptor.
+     */
     suspend fun freshAccessToken(): String? {
-        if (!authState.isAuthorized) {
-            return null
+        val current = stored ?: return null
+
+        if (isUsable(current)) {
+            return current.accessToken
         }
 
-        return suspendCancellableCoroutine {
-                continuation ->
+        return refreshMutex.withLock {
+            val latest = stored ?: return@withLock null
 
-            authState.performActionWithFreshTokens(
-                authorizationService
-            ) { accessToken, _, exception ->
-                if (exception != null) {
-                    if (continuation.isActive) {
-                        continuation.resume(null)
-                    }
+            if (isUsable(latest)) {
+                return@withLock latest.accessToken
+            }
 
-                    return@performActionWithFreshTokens
+            val refreshToken = latest.refreshToken
+            if (refreshToken == null) {
+                clearSession()
+                return@withLock null
+            }
+
+            try {
+                val tokens = client.refresh(refreshToken)
+                save(tokens, latest.email)
+                tokens.accessToken
+            } catch (exception: CognitoException) {
+                if (exception.code != CognitoErrors.NETWORK_ERROR) {
+                    clearSession()
                 }
-
-                tokenStore.write(authState)
-                publishSession()
-
-                if (continuation.isActive) {
-                    continuation.resume(accessToken)
-                }
+                null
             }
         }
     }
 
-    fun logout() {
-        authState = AuthState()
+    suspend fun signOut() {
+        val refreshToken = stored?.refreshToken
+        clearSession()
+        if (refreshToken != null) {
+            runCatching { client.revoke(refreshToken) }
+        }
+    }
+
+    private fun isUsable(session: StoredSession): Boolean =
+        System.currentTimeMillis() < session.expiresAtEpochMillis - EXPIRY_SKEW_MILLIS
+
+    private fun save(tokens: CognitoTokens, email: String?) {
+        val session = StoredSession(
+            accessToken = tokens.accessToken,
+            idToken = tokens.idToken,
+            refreshToken = tokens.refreshToken,
+            email = email,
+            expiresAtEpochMillis = System.currentTimeMillis() + tokens.expiresInSeconds * 1000L
+        )
+        tokenStore.write(session)
+        stored = session
+        mutableSession.value = session.toAuthSession()
+    }
+
+    private fun clearSession() {
+        stored = null
         tokenStore.clear()
-        publishSession()
+        mutableSession.value = AuthSession(isAuthenticated = false, accessToken = null)
     }
 
-    private suspend fun exchangeAuthorizationCode(
-        response: AuthorizationResponse
-    ): Result<Unit> =
-        suspendCancellableCoroutine {
-                continuation ->
-
-            authorizationService.performTokenRequest(
-                response.createTokenExchangeRequest()
-            ) { tokenResponse, exception ->
-                authState.update(
-                    tokenResponse,
-                    exception
-                )
-
-                tokenStore.write(authState)
-                publishSession()
-
-                val result =
-                    if (
-                        exception == null &&
-                        tokenResponse != null &&
-                        authState.isAuthorized
-                    ) {
-                        Result.success(Unit)
-                    } else {
-                        Result.failure(
-                            exception
-                                ?: IllegalStateException(
-                                    "Cognito token exchange failed."
-                                )
-                        )
-                    }
-
-                if (continuation.isActive) {
-                    continuation.resume(result)
-                }
-            }
-        }
-
-    private fun publishSession() {
-        mutableSession.value =
-            AuthSession(
-                isAuthenticated =
-                    authState.isAuthorized,
-                accessToken =
-                    authState.accessToken
-            )
+    private companion object {
+        const val EXPIRY_SKEW_MILLIS = 60_000L
     }
 }
+
+private fun StoredSession?.toAuthSession(): AuthSession =
+    AuthSession(
+        isAuthenticated = this != null,
+        accessToken = this?.accessToken,
+        email = this?.email
+    )

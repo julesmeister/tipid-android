@@ -6,7 +6,8 @@ sealed interface AppUiState {
 
     data object Loading : AppUiState
 
-    data object SignedOut : AppUiState
+    /* Not signed in: tabs are browsable with limited functions. */
+    data object Guest : AppUiState
 
     data object ProfileRequired : AppUiState
 
@@ -14,6 +15,7 @@ sealed interface AppUiState {
         val profile: UserProfile
     ) : AppUiState
 
+    /* Signed in, but the profile could not be loaded (for example offline). */
     data class Error(
         val message: String
     ) : AppUiState

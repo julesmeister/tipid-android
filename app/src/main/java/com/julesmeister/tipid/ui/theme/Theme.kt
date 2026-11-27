@@ -1,58 +1,141 @@
 package com.julesmeister.tipid.ui.theme
 
 import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+private val TipidLightColorScheme = lightColorScheme(
+    primary = TipidInk,
+    onPrimary = TipidCanvas,
+    primaryContainer = TipidSurfaceMuted,
+    onPrimaryContainer = TipidInk,
+
+    secondary = TipidSage,
+    onSecondary = Color.White,
+    secondaryContainer = TipidSageSoft,
+    onSecondaryContainer = Color(0xFF2B3328),
+
+    tertiary = TipidClay,
+    onTertiary = Color.White,
+    tertiaryContainer = TipidClaySoft,
+    onTertiaryContainer = Color(0xFF4A2214),
+
+    error = TipidError,
+    onError = Color.White,
+    errorContainer = TipidErrorSoft,
+    onErrorContainer = Color(0xFF4A120B),
+
+    background = TipidCanvas,
+    onBackground = TipidInk,
+
+    surface = TipidSurface,
+    onSurface = TipidInk,
+    surfaceVariant = TipidSurfaceMuted,
+    onSurfaceVariant = TipidInkSecondary,
+    surfaceContainerLowest = TipidSurface,
+    surfaceContainerLow = TipidCanvas,
+    surfaceContainer = TipidSurfaceMuted,
+    surfaceContainerHigh = TipidSurfaceStrong,
+    surfaceContainerHighest = TipidOutline,
+
+    outline = TipidOutline,
+    outlineVariant = TipidOutlineVariant,
+
+    inverseSurface = TipidInk,
+    inverseOnSurface = TipidCanvas,
+    inversePrimary = TipidSurfaceStrong,
+
+    scrim = Color.Black
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
+private val TipidDarkColorScheme = darkColorScheme(
+    primary = TipidDarkInk,
+    onPrimary = TipidDarkCanvas,
+    primaryContainer = TipidDarkSurfaceMuted,
+    onPrimaryContainer = TipidDarkInk,
 
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    secondary = TipidDarkSage,
+    onSecondary = Color(0xFF1E261C),
+    secondaryContainer = Color(0xFF2C3429),
+    onSecondaryContainer = Color(0xFFDCE4D5),
+
+    tertiary = TipidDarkClay,
+    onTertiary = Color(0xFF3A1709),
+    tertiaryContainer = Color(0xFF55301F),
+    onTertiaryContainer = Color(0xFFF7DACD),
+
+    error = Color(0xFFF2B0A6),
+    onError = Color(0xFF5A1208),
+    errorContainer = Color(0xFF7A2A1F),
+    onErrorContainer = Color(0xFFFBDAD4),
+
+    background = TipidDarkCanvas,
+    onBackground = TipidDarkInk,
+
+    surface = TipidDarkSurface,
+    onSurface = TipidDarkInk,
+    surfaceVariant = TipidDarkSurfaceMuted,
+    onSurfaceVariant = TipidDarkInkSecondary,
+    surfaceContainerLowest = TipidDarkCanvas,
+    surfaceContainerLow = TipidDarkSurface,
+    surfaceContainer = TipidDarkSurfaceMuted,
+    surfaceContainerHigh = TipidDarkSurfaceStrong,
+    surfaceContainerHighest = TipidDarkOutline,
+
+    outline = TipidDarkOutline,
+    outlineVariant = TipidDarkOutlineVariant,
+
+    inverseSurface = TipidDarkInk,
+    inverseOnSurface = TipidDarkCanvas,
+    inversePrimary = TipidInk,
+
+    scrim = Color.Black
 )
 
 @Composable
 fun TipidTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
+    val colorScheme = if (darkTheme) TipidDarkColorScheme else TipidLightColorScheme
 
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+    val view = LocalView.current
+
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
+            }
+        }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    CompositionLocalProvider(
+        LocalTipidSpacing provides TipidSpacing()
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = TipidTypography,
+            shapes = TipidShapes,
+            content = content
+        )
+    }
+}
+
+object TipidThemeTokens {
+
+    val spacing: TipidSpacing
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalTipidSpacing.current
 }

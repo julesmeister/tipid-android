@@ -1,631 +1,449 @@
 package com.julesmeister.tipid.feature.home
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.julesmeister.tipid.domain.model.GroceryItem
 import com.julesmeister.tipid.domain.model.PantryItem
-import java.text.NumberFormat
+import com.julesmeister.tipid.ui.components.TipidArtwork
+import com.julesmeister.tipid.ui.components.TipidEditorialCard
+import com.julesmeister.tipid.ui.components.TipidFullScreenLoading
+import com.julesmeister.tipid.ui.components.TipidListRow
+import com.julesmeister.tipid.ui.components.TipidScreen
+import com.julesmeister.tipid.ui.components.TipidSearchField
+import com.julesmeister.tipid.ui.components.TipidSection
+import com.julesmeister.tipid.ui.components.TipidStatusDot
+import com.julesmeister.tipid.ui.icons.TipidIcons
+import com.julesmeister.tipid.ui.theme.TipidThemeTokens
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
-import java.util.Locale
+import java.time.LocalTime
+
+// Artwork is always light-toned, so overlay text uses fixed ink in both themes.
+private val ArtworkInk = Color(0xFF1A1A18)
+private val ArtworkInkSoft = Color(0xFF4A4740)
 
 @Composable
 fun HomeScreen(
-    modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    HomeScreenContent(
-        uiState = uiState,
-        modifier = modifier
-    )
+    var query by rememberSaveable { mutableStateOf("") }
+
+    val today = remember { LocalDate.now() }
+    val greeting = remember { DiscoverLogic.greeting(LocalTime.now().hour) }
+    val dateLine = remember(today) { DiscoverLogic.dateLine(today) }
+
+    val sortedExpiring = remember(uiState.expiringItems) {
+        DiscoverLogic.filterPantry(uiState.expiringItems, "")
+    }
+
+    val expiringItems = remember(uiState.expiringItems, query) {
+        DiscoverLogic.filterPantry(uiState.expiringItems, query)
+    }
+
+    val groceryItems = remember(uiState.remainingGroceryItems, query) {
+        DiscoverLogic.filterGroceries(uiState.remainingGroceryItems, query)
+    }
+
+    if (uiState.isLoading) {
+        TipidFullScreenLoading(message = "Checking your pantry...")
+        return
+    }
+
+    TipidScreen {
+        item {
+            DiscoverHeader(dateLine = dateLine, greeting = greeting)
+        }
+
+        item {
+            TipidSearchField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = "Search ingredients or groceries",
+                leadingIcon = {
+                    Icon(
+                        imageVector = TipidIcons.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            )
+        }
+
+        if (query.isBlank()) {
+            item {
+                KitchenHero(items = sortedExpiring)
+            }
+        }
+
+        item {
+            SummaryStrip(
+                pantryCount = uiState.pantryItemCount,
+                expiringCount = uiState.expiringItems.size,
+                toBuyCount = uiState.remainingGroceryItems.size
+            )
+        }
+
+        item {
+            TipidSection(
+                title = "USE SOON",
+                supportingText = "Within the next 7 days"
+            ) {
+                if (expiringItems.isEmpty()) {
+                    QuietNote(
+                        if (query.isBlank()) {
+                            "Nothing is expiring this week."
+                        } else {
+                            "No expiring ingredients match \"$query\"."
+                        }
+                    )
+                } else {
+                    Column {
+                        expiringItems.forEachIndexed { index, item ->
+                            PantryExpiryRow(
+                                item = item,
+                                today = today,
+                                showDivider = index < expiringItems.lastIndex
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            TipidSection(
+                title = "SHOPPING",
+                supportingText = "${uiState.remainingGroceryItems.size} items left to buy"
+            ) {
+                SpendBar(
+                    spent = uiState.actualSpentTotal,
+                    remainingEstimate = uiState.estimatedGroceryTotal
+                )
+
+                if (groceryItems.isEmpty()) {
+                    QuietNote(
+                        if (query.isBlank()) {
+                            "Your shopping list is clear."
+                        } else {
+                            "No grocery items match \"$query\"."
+                        }
+                    )
+                } else {
+                    val visible = groceryItems.take(5)
+                    Column {
+                        visible.forEachIndexed { index, item ->
+                            GroceryRow(item = item, showDivider = index < visible.lastIndex)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            MealIdeasCard()
+        }
+    }
 }
 
 @Composable
-private fun HomeScreenContent(
-    uiState: HomeUiState,
+private fun DiscoverHeader(
+    dateLine: String,
+    greeting: String
+) {
+    Column(
+        modifier = Modifier.padding(top = TipidThemeTokens.spacing.small),
+        verticalArrangement = Arrangement.spacedBy(TipidThemeTokens.spacing.micro)
+    ) {
+        Text(
+            text = dateLine,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            letterSpacing = 1.4.sp
+        )
+
+        Text(
+            text = greeting,
+            style = MaterialTheme.typography.displaySmall,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+
+        Text(
+            text = "Make the most of what you have.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun KitchenHero(
+    items: List<PantryItem>
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(4f / 3f)
+            .clip(MaterialTheme.shapes.extraLarge)
+    ) {
+        TipidArtwork(
+            modifier = Modifier.fillMaxSize(),
+            seed = items.size
+        )
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(TipidThemeTokens.spacing.large),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = "YOUR KITCHEN TODAY",
+                style = MaterialTheme.typography.labelSmall,
+                color = ArtworkInkSoft,
+                letterSpacing = 1.4.sp
+            )
+
+            Text(
+                text = DiscoverLogic.heroTitle(items.size),
+                style = MaterialTheme.typography.headlineSmall,
+                color = ArtworkInk
+            )
+
+            Text(
+                text = DiscoverLogic.heroSubtitle(items),
+                style = MaterialTheme.typography.bodyMedium,
+                color = ArtworkInkSoft,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun SummaryStrip(
+    pantryCount: Int,
+    expiringCount: Int,
+    toBuyCount: Int
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = TipidThemeTokens.spacing.medium),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            StatCell(value = pantryCount, label = "In pantry", modifier = Modifier.weight(1f))
+            StripDivider()
+            StatCell(value = expiringCount, label = "Expiring", modifier = Modifier.weight(1f))
+            StripDivider()
+            StatCell(value = toBuyCount, label = "To buy", modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun StatCell(
+    value: Int,
+    label: String,
     modifier: Modifier = Modifier
 ) {
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        item {
+        Text(
+            text = value.toString(),
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun StripDivider() {
+    Box(
+        modifier = Modifier
+            .width(1.dp)
+            .height(32.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant)
+    )
+}
+
+@Composable
+private fun SpendBar(
+    spent: Double,
+    remainingEstimate: Double
+) {
+    if (spent + remainingEstimate <= 0.0) {
+        return
+    }
+
+    val share = DiscoverLogic.spentShare(spent, remainingEstimate)
+
+    Column(verticalArrangement = Arrangement.spacedBy(TipidThemeTokens.spacing.extraSmall)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Spent " + DiscoverLogic.formatPeso(spent),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+
+            Text(
+                text = DiscoverLogic.formatPeso(remainingEstimate) + " still to buy",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(share)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onBackground)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MealIdeasCard() {
+    TipidEditorialCard {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(TipidThemeTokens.spacing.medium),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(MaterialTheme.shapes.medium)
+            ) {
+                TipidArtwork(modifier = Modifier.fillMaxSize(), seed = 2)
+            }
+
             Column(
-                modifier = Modifier.padding(
-                    top = 24.dp,
-                    bottom = 4.dp
-                )
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = "Magandang araw 👋",
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = "Meal ideas",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Text(
+                    text = "Recipes matched to what's in your pantry are on the way.",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-
-                Text(
-                    text = "Let's eat smart today.",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        if (uiState.isLoading) {
-            item {
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
-        item {
-            GroceryBudgetCard(
-                estimatedRemaining = uiState.estimatedGroceryTotal,
-                actualSpent = uiState.actualSpentTotal,
-                savings = uiState.grocerySavings
-            )
-        }
-
-        item {
-            PantrySummaryCard(
-                itemCount = uiState.pantryItemCount,
-                expiringCount = uiState.expiringItemCount
-            )
-        }
-
-        item {
-            GroceryProgressCard(
-                remainingCount = uiState.remainingGroceryCount,
-                purchasedCount = uiState.purchasedGroceryCount
-            )
-        }
-
-        if (uiState.expiringItems.isNotEmpty()) {
-            item {
-                SectionTitle(
-                    title = "Use these ingredients soon"
-                )
-            }
-
-            items(
-                items = uiState.expiringItems.take(3),
-                key = PantryItem::id
-            ) { item ->
-                ExpiringPantryItemCard(
-                    item = item
-                )
-            }
-        }
-
-        if (uiState.remainingGroceryItems.isNotEmpty()) {
-            item {
-                SectionTitle(
-                    title = "Still on your grocery list"
-                )
-            }
-
-            items(
-                items = uiState.remainingGroceryItems.take(3),
-                key = GroceryItem::id
-            ) { item ->
-                GroceryPreviewCard(
-                    item = item
-                )
-            }
-        }
-
-        if (
-            uiState.pantryItemCount == 0 &&
-            uiState.remainingGroceryItems.isEmpty() &&
-            !uiState.isLoading
-        ) {
-            item {
-                EmptyHomeCard()
-            }
-        }
-
-        item {
-            TipidSuggestionCard(
-                uiState = uiState
-            )
-        }
-
-        item {
-            Spacer(
-                modifier = Modifier.height(24.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun GroceryBudgetCard(
-    estimatedRemaining: Double,
-    actualSpent: Double,
-    savings: Double
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor =
-                MaterialTheme.colorScheme.primaryContainer
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = "Grocery overview",
-                style = MaterialTheme.typography.labelLarge,
-                color =
-                    MaterialTheme.colorScheme.onPrimaryContainer
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement =
-                    Arrangement.SpaceBetween
-            ) {
-                BudgetValue(
-                    label = "Still needed",
-                    value = formatCurrency(estimatedRemaining)
-                )
-
-                BudgetValue(
-                    label = "Actual spent",
-                    value = formatCurrency(actualSpent)
-                )
-            }
-
-            if (actualSpent > 0.0) {
-                Surface(
-                    color = if (savings >= 0.0) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.errorContainer
-                    },
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text(
-                        text = if (savings >= 0.0) {
-                            "₱${formatPlainAmount(savings)} below estimate"
-                        } else {
-                            "₱${formatPlainAmount(-savings)} above estimate"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (savings >= 0.0) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onErrorContainer
-                        },
-                        modifier = Modifier.padding(
-                            horizontal = 12.dp,
-                            vertical = 8.dp
-                        )
-                    )
-                }
             }
         }
     }
 }
 
 @Composable
-private fun BudgetValue(
-    label: String,
-    value: String
-) {
-    Column {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color =
-                MaterialTheme.colorScheme.onPrimaryContainer.copy(
-                    alpha = 0.72f
-                )
-        )
-
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color =
-                MaterialTheme.colorScheme.onPrimaryContainer
-        )
-    }
-}
-
-@Composable
-private fun PantrySummaryCard(
-    itemCount: Int,
-    expiringCount: Int
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column {
-                Text(
-                    text = "Your pantry",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Text(
-                    text = if (itemCount == 1) {
-                        "1 ingredient available"
-                    } else {
-                        "$itemCount ingredients available"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color =
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            if (expiringCount > 0) {
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text(
-                        text = "$expiringCount expiring",
-                        style = MaterialTheme.typography.labelMedium,
-                        color =
-                            MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(
-                            horizontal = 12.dp,
-                            vertical = 8.dp
-                        )
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GroceryProgressCard(
-    remainingCount: Int,
-    purchasedCount: Int
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "Shopping progress",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement =
-                    Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "$remainingCount remaining",
-                    style = MaterialTheme.typography.bodyLarge
-                )
-
-                Text(
-                    text = "$purchasedCount purchased",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SectionTitle(
-    title: String
-) {
+private fun QuietNote(text: String) {
     Text(
-        text = title,
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 4.dp)
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = TipidThemeTokens.spacing.small)
     )
 }
 
 @Composable
-private fun ExpiringPantryItemCard(
-    item: PantryItem
+private fun PantryExpiryRow(
+    item: PantryItem,
+    today: LocalDate,
+    showDivider: Boolean
 ) {
-    val expiryText = item.expiryDate
-        ?.let(::formatExpiry)
-        ?: "No expiry date"
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor =
-                MaterialTheme.colorScheme.errorContainer
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color =
-                        MaterialTheme.colorScheme.onErrorContainer
-                )
-
-                Text(
-                    text = formatPantryQuantity(item),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color =
-                        MaterialTheme.colorScheme.onErrorContainer
-                            .copy(alpha = 0.76f)
-                )
-            }
-
-            Text(
-                text = expiryText,
-                style = MaterialTheme.typography.labelLarge,
-                color =
-                    MaterialTheme.colorScheme.onErrorContainer
-            )
-        }
+    val dotColor = when (DiscoverLogic.urgency(today, item.expiryDate)) {
+        ExpiryUrgency.EXPIRED -> MaterialTheme.colorScheme.error
+        ExpiryUrgency.URGENT -> MaterialTheme.colorScheme.tertiary
+        ExpiryUrgency.SOON -> MaterialTheme.colorScheme.secondary
+        ExpiryUrgency.NONE -> MaterialTheme.colorScheme.outline
     }
+
+    TipidListRow(
+        title = item.name,
+        supportingText =
+            DiscoverLogic.formatQuantity(item.quantity) + " " +
+                DiscoverLogic.formatUnit(item.unit.name) +
+                if (item.isFrozen) " \u00B7 frozen" else "",
+        metadata = DiscoverLogic.expiryLabel(today, item.expiryDate),
+        leading = { TipidStatusDot(color = dotColor) },
+        showDivider = showDivider
+    )
 }
 
 @Composable
-private fun GroceryPreviewCard(
-    item: GroceryItem
+private fun GroceryRow(
+    item: GroceryItem,
+    showDivider: Boolean
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                Text(
-                    text = formatGroceryQuantity(item),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color =
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Text(
-                text = item.estimatedPrice?.let { price ->
-                    "~${formatCurrency(price)}"
-                } ?: "No estimate",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
-
-@Composable
-private fun EmptyHomeCard() {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = "Start building your Tipid kitchen",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                text = "Add pantry ingredients or create your first " +
-                        "grocery item to begin tracking food and spending.",
-                style = MaterialTheme.typography.bodyMedium,
-                color =
-                    MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun TipidSuggestionCard(
-    uiState: HomeUiState
-) {
-    val title: String
-    val message: String
-
-    when {
-        uiState.expiringItems.isNotEmpty() -> {
-            val firstItem = uiState.expiringItems.first()
-
-            title = "Use ${firstItem.name} first"
-            message =
-                "${firstItem.name} is expiring soon. " +
-                        "Prioritize a meal that uses it before buying " +
-                        "replacement ingredients."
-        }
-
-        uiState.remainingGroceryItems.isNotEmpty() -> {
-            title = "Finish your shopping list"
-            message =
-                "You still have ${uiState.remainingGroceryCount} " +
-                        "grocery items worth approximately " +
-                        "${formatCurrency(uiState.estimatedGroceryTotal)}."
-        }
-
-        uiState.pantryItemCount > 0 -> {
-            title = "Plan from your pantry"
-            message =
-                "You have ${uiState.pantryItemCount} ingredients " +
-                        "available. Build your next meal around ingredients " +
-                        "you already own."
-        }
-
-        else -> {
-            title = "Add your first ingredient"
-            message =
-                "Once Pantry contains ingredients, Tipid can highlight " +
-                        "expiring food and connect purchases to meal planning."
-        }
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor =
-                MaterialTheme.colorScheme.tertiaryContainer
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color =
-                    MaterialTheme.colorScheme.onTertiaryContainer
-            )
-
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color =
-                    MaterialTheme.colorScheme.onTertiaryContainer
-                        .copy(alpha = 0.82f)
-            )
-        }
-    }
-}
-
-private fun formatPantryQuantity(
-    item: PantryItem
-): String {
-    return "${formatQuantityNumber(item.quantity)} " +
-            item.unit.abbreviation
-}
-
-private fun formatGroceryQuantity(
-    item: GroceryItem
-): String {
-    return "${formatQuantityNumber(item.quantity)} " +
-            item.unit.abbreviation
-}
-
-private fun formatQuantityNumber(
-    quantity: Double
-): String {
-    return if (quantity % 1.0 == 0.0) {
-        quantity.toInt().toString()
-    } else {
-        quantity.toString()
-    }
-}
-
-private fun formatExpiry(
-    expiryDate: LocalDate
-): String {
-    val days = ChronoUnit.DAYS.between(
-        LocalDate.now(),
-        expiryDate
+    TipidListRow(
+        title = item.name,
+        supportingText =
+            DiscoverLogic.formatQuantity(item.quantity) + " " +
+                DiscoverLogic.formatUnit(item.unit.name),
+        metadata = item.estimatedPrice?.let { DiscoverLogic.formatPeso(it) },
+        showDivider = showDivider
     )
-
-    return when {
-        days < 0L -> "Expired"
-        days == 0L -> "Today"
-        days == 1L -> "Tomorrow"
-        else -> "In $days days"
-    }
 }
-
-private fun formatCurrency(
-    amount: Double
-): String {
-    return CURRENCY_FORMATTER.format(amount)
-}
-
-private fun formatPlainAmount(
-    amount: Double
-): String {
-    return NUMBER_FORMATTER.format(amount)
-}
-
-private val CURRENCY_FORMATTER: NumberFormat =
-    NumberFormat.getCurrencyInstance(
-        Locale.Builder()
-            .setLanguage("en")
-            .setRegion("PH")
-            .build()
-    )
-
-private val NUMBER_FORMATTER: NumberFormat =
-    NumberFormat.getNumberInstance(
-        Locale.Builder()
-            .setLanguage("en")
-            .setRegion("PH")
-            .build()
-    )

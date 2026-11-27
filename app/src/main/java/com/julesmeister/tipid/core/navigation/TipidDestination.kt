@@ -1,32 +1,50 @@
 package com.julesmeister.tipid.core.navigation
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.julesmeister.tipid.ui.icons.TipidIcons
+
 sealed class TipidDestination(
     val route: String,
     val label: String,
-    val emoji: String
+    val icon: ImageVector
 ) {
 
-    data object Home : TipidDestination(
-        route = "home",
-        label = "Home",
-        emoji = "🏠"
+    data object Discover : TipidDestination(
+        route = "discover",
+        label = "Discover",
+        icon = TipidIcons.Discover
+    )
+
+    data object Calendar : TipidDestination(
+        route = "calendar",
+        label = "Calendar",
+        icon = TipidIcons.Calendar
     )
 
     data object Pantry : TipidDestination(
         route = "pantry",
         label = "Pantry",
-        emoji = "🥬"
-    )
-
-    data object Planner : TipidDestination(
-        route = "planner",
-        label = "Planner",
-        emoji = "📅"
+        icon = TipidIcons.Pantry
     )
 
     data object Profile : TipidDestination(
         route = "profile",
         label = "Profile",
-        emoji = "👤"
+        icon = TipidIcons.Profile
     )
+
+    companion object {
+
+        /** Order matters: two destinations sit on each side of the central Add action. */
+        val primary: List<TipidDestination>
+            get() = listOf(Discover, Calendar, Pantry, Profile)
+
+        /** Compatibility alias for code written before the Discover rename. */
+        val Home: TipidDestination
+            get() = Discover
+
+        /** Compatibility alias for code written before the Calendar rename. */
+        val Planner: TipidDestination
+            get() = Calendar
+    }
 }

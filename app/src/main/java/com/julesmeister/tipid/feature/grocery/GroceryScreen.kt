@@ -184,7 +184,7 @@ private fun GroceryScreenContent(
                     )
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(18.dp)
+                shape = RoundedCornerShape(16.dp)
             )
 
             Spacer(

@@ -4,53 +4,58 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
-import net.openid.appauth.AuthState
 
+data class StoredSession(
+    val accessToken: String,
+    val idToken: String?,
+    val refreshToken: String?,
+    val email: String?,
+    val expiresAtEpochMillis: Long
+)
+
+/*
+ * Stores Cognito tokens in app-private preferences.
+ * Passwords are never written here.
+ */
 @Singleton
 class TokenStore @Inject constructor(
-    @ApplicationContext
-    private val context: Context
+    @ApplicationContext context: Context
 ) {
     private val preferences =
-        context.getSharedPreferences(
-            "tipid_auth_state",
-            Context.MODE_PRIVATE
+        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+
+    fun read(): StoredSession? {
+        val accessToken = preferences.getString(KEY_ACCESS, null) ?: return null
+
+        return StoredSession(
+            accessToken = accessToken,
+            idToken = preferences.getString(KEY_ID, null),
+            refreshToken = preferences.getString(KEY_REFRESH, null),
+            email = preferences.getString(KEY_EMAIL, null),
+            expiresAtEpochMillis = preferences.getLong(KEY_EXPIRES, 0L)
         )
-
-    fun read(): AuthState {
-        val serialized =
-            preferences.getString(
-                "auth_state",
-                null
-            )
-
-        if (serialized.isNullOrBlank()) {
-            return AuthState()
-        }
-
-        return runCatching {
-            AuthState.jsonDeserialize(
-                serialized
-            )
-        }.getOrElse {
-            AuthState()
-        }
     }
 
-    fun write(
-        authState: AuthState
-    ) {
+    fun write(session: StoredSession) {
         preferences.edit()
-            .putString(
-                "auth_state",
-                authState.jsonSerializeString()
-            )
+            .putString(KEY_ACCESS, session.accessToken)
+            .putString(KEY_ID, session.idToken)
+            .putString(KEY_REFRESH, session.refreshToken)
+            .putString(KEY_EMAIL, session.email)
+            .putLong(KEY_EXPIRES, session.expiresAtEpochMillis)
             .apply()
     }
 
     fun clear() {
-        preferences.edit()
-            .remove("auth_state")
-            .apply()
+        preferences.edit().clear().apply()
+    }
+
+    private companion object {
+        const val PREFERENCES_NAME = "tipid_cognito_session"
+        const val KEY_ACCESS = "access_token"
+        const val KEY_ID = "id_token"
+        const val KEY_REFRESH = "refresh_token"
+        const val KEY_EMAIL = "email"
+        const val KEY_EXPIRES = "expires_at"
     }
 }
