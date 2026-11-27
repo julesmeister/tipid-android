@@ -17,13 +17,17 @@ class AuthValidationTest {
     }
 
     @Test
-    fun passwordPolicyMatchesCognitoDefaults() {
-        assertEquals("Password must be at least 8 characters.", AuthValidation.passwordProblem("Ab1!"))
-        assertEquals("Add at least one uppercase letter.", AuthValidation.passwordProblem("abcdef1!"))
-        assertEquals("Add at least one lowercase letter.", AuthValidation.passwordProblem("ABCDEF1!"))
-        assertEquals("Add at least one number.", AuthValidation.passwordProblem("Abcdefg!"))
-        assertEquals("Add at least one symbol.", AuthValidation.passwordProblem("Abcdefg1"))
-        assertNull(AuthValidation.passwordProblem("Abcdefg1!"))
+    fun simplePasswordsAreAccepted() {
+        assertNull(AuthValidation.passwordProblem("helloworld"))
+        assertNull(AuthValidation.passwordProblem("hello1"))
+    }
+
+    @Test
+    fun onlyVeryShortPasswordsAreRejected() {
+        assertEquals(
+            "Password must be at least 6 characters.",
+            AuthValidation.passwordProblem("hello")
+        )
     }
 
     @Test
@@ -45,14 +49,14 @@ class AuthValidationTest {
         )
         assertEquals(
             "Enter your name.",
-            AuthValidation.validate(AuthMode.SIGN_UP, "a@b.co", "Abcdefg1!", " ", "", "")
+            AuthValidation.validate(AuthMode.SIGN_UP, "a@b.co", "helloworld", " ", "", "")
         )
-        assertNull(AuthValidation.validate(AuthMode.SIGN_UP, "a@b.co", "Abcdefg1!", "Jules", "", ""))
+        assertNull(AuthValidation.validate(AuthMode.SIGN_UP, "a@b.co", "helloworld", "Jules", "", ""))
         assertEquals(
             "Enter the 6-digit code.",
             AuthValidation.validate(AuthMode.VERIFY, "a@b.co", "", "", "12", "")
         )
         assertNull(AuthValidation.validate(AuthMode.FORGOT, "a@b.co", "", "", "", ""))
-        assertNull(AuthValidation.validate(AuthMode.RESET, "a@b.co", "", "", "123456", "Abcdefg1!"))
+        assertNull(AuthValidation.validate(AuthMode.RESET, "a@b.co", "", "", "123456", "helloworld"))
     }
 }

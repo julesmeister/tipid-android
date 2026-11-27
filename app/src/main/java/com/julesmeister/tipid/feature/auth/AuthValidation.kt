@@ -10,21 +10,20 @@ enum class AuthMode {
 
 object AuthValidation {
 
+    /* Cognito's lowest allowed minimum; there are no character-type rules. */
+    const val MIN_PASSWORD_LENGTH = 6
+
     private val EMAIL = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
 
     fun isValidEmail(email: String): Boolean = EMAIL.matches(email.trim())
 
     fun isValidCode(code: String): Boolean = code.length == 6 && code.all { it.isDigit() }
 
-    /* Mirrors the default Cognito password policy. */
     fun passwordProblem(password: String): String? =
-        when {
-            password.length < 8 -> "Password must be at least 8 characters."
-            password.none { it.isUpperCase() } -> "Add at least one uppercase letter."
-            password.none { it.isLowerCase() } -> "Add at least one lowercase letter."
-            password.none { it.isDigit() } -> "Add at least one number."
-            password.none { !it.isLetterOrDigit() && !it.isWhitespace() } -> "Add at least one symbol."
-            else -> null
+        if (password.length < MIN_PASSWORD_LENGTH) {
+            "Password must be at least $MIN_PASSWORD_LENGTH characters."
+        } else {
+            null
         }
 
     fun validate(

@@ -332,8 +332,7 @@ private fun AuthFields(
                 label = "Password",
                 placeholder = "Create a secure password",
                 supportingText =
-                    "8+ characters with uppercase, lowercase, " +
-                        "a number, and a symbol.",
+                    "At least 6 characters.",
                 onValueChange = viewModel::onPasswordChange,
                 onVisibilityChange =
                     onPasswordVisibilityChange
@@ -388,8 +387,7 @@ private fun AuthFields(
                 label = "New password",
                 placeholder = "Choose a secure password",
                 supportingText =
-                    "8+ characters with uppercase, lowercase, " +
-                        "a number, and a symbol.",
+                    "At least 6 characters.",
                 onValueChange =
                     viewModel::onNewPasswordChange,
                 onVisibilityChange =
