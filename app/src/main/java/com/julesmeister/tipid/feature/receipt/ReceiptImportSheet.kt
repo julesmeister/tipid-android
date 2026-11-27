@@ -18,6 +18,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -42,6 +43,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.julesmeister.tipid.domain.model.PantryCategory
 import com.julesmeister.tipid.domain.model.PantryUnit
+import com.julesmeister.tipid.feature.pantry.PantryDatePickerSheet
+import com.julesmeister.tipid.feature.pantry.PantryLogic
 import com.julesmeister.tipid.ui.components.TipidEyebrow
 import com.julesmeister.tipid.ui.components.TipidPrimaryButton
 import com.julesmeister.tipid.ui.icons.TipidIcons
@@ -58,6 +61,7 @@ fun ReceiptImportSheet(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val saving by rememberUpdatedState(state.isSaving)
+    var showPurchaseDatePicker by rememberSaveable { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { next -> next != SheetValue.Hidden || !saving }
@@ -120,10 +124,32 @@ fun ReceiptImportSheet(
                 when (step) {
                     ReceiptImportStep.CHOOSE -> ChooseStep(onPaste = viewModel::choosePaste)
                     ReceiptImportStep.PASTE -> PasteStep(state = state, viewModel = viewModel)
-                    ReceiptImportStep.REVIEW -> ReviewStep(state = state, viewModel = viewModel)
+                    ReceiptImportStep.REVIEW -> ReviewStep(
+                        state = state,
+                        viewModel = viewModel,
+                        onEditPurchaseDate = {
+                            showPurchaseDatePicker = true
+                        }
+                    )
                 }
             }
         }
+    }
+
+    if (showPurchaseDatePicker && state.step == ReceiptImportStep.REVIEW) {
+        PantryDatePickerSheet(
+            title = "When was this purchased?",
+            initial = state.purchaseDate ?: state.draft?.date,
+            today = LocalDate.now(),
+            latest = LocalDate.now(),
+            onDismiss = {
+                showPurchaseDatePicker = false
+            },
+            onConfirm = { selectedDate ->
+                viewModel.setPurchaseDate(selectedDate)
+                showPurchaseDatePicker = false
+            }
+        )
     }
 }
 
@@ -346,7 +372,7 @@ private fun PasteStep(state: ReceiptImportUiState, viewModel: ReceiptImportViewM
                 )
             }
             Text(
-                text = "Columns: name | quantity | unit | price | category | expires in days\n" +
+                text = "Columns: name | quantity | unit | price | category | estimated shelf life in days\n" +
                     "Units: ${ReceiptTextFormat.unitNames()}\n" +
                     "Categories: ${ReceiptTextFormat.categoryNames()}",
                 style = MaterialTheme.typography.bodySmall,
@@ -506,10 +532,18 @@ private fun InstructionRow(
 }
 
 @Composable
-private fun ReviewStep(state: ReceiptImportUiState, viewModel: ReceiptImportViewModel) {
+private fun ReviewStep(
+    state: ReceiptImportUiState,
+    viewModel: ReceiptImportViewModel,
+    onEditPurchaseDate: () -> Unit
+) {
     val draft = state.draft ?: return
     val colors = MaterialTheme.colorScheme
-    val dateFormat = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US) }
+    val today = LocalDate.now()
+    val purchaseDate = state.purchaseDate ?: draft.date ?: today
+    val dateFormat = remember {
+        DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
+    }
     val enabled = !state.isSaving && state.importedCount == null
 
     Surface(
@@ -519,34 +553,99 @@ private fun ReviewStep(state: ReceiptImportUiState, viewModel: ReceiptImportView
         border = BorderStroke(1.dp, colors.outlineVariant),
         shadowElevation = 0.dp
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = draft.store ?: "Your purchase",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = listOfNotNull(
-                        draft.date?.format(dateFormat),
-                        if (state.items.size == 1) "1 item" else "${state.items.size} items"
-                    ).joinToString(" \u00B7 "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant
-                )
-            }
-            draft.declaredTotal?.let { total ->
-                Column(horizontalAlignment = Alignment.End) {
-                    TipidEyebrow(text = "Total")
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     Text(
-                        text = ReceiptTextFormat.formatMoney(draft.currency, total),
+                        text = draft.store ?: "Your purchase",
                         style = MaterialTheme.typography.titleMedium,
-                        color = colors.onSurface
+                        color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Text(
+                        text =
+                            if (state.items.size == 1) {
+                                "1 pantry item"
+                            } else {
+                                "${state.items.size} pantry items"
+                            },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+
+                draft.declaredTotal?.let { total ->
+                    Column(horizontalAlignment = Alignment.End) {
+                        TipidEyebrow(text = "Total")
+                        Text(
+                            text = ReceiptTextFormat.formatMoney(
+                                draft.currency,
+                                total
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.onSurface
+                        )
+                    }
+                }
+            }
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable(
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = onEditPurchaseDate
+                    ),
+                shape = MaterialTheme.shapes.medium,
+                color = colors.surfaceContainer
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        TipidEyebrow(text = "Purchased")
+                        Text(
+                            text = purchaseDate.format(dateFormat),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.onSurface
+                        )
+                        Text(
+                            text =
+                                if (draft.date != null) {
+                                    "From receipt · applies to every imported item"
+                                } else {
+                                    "Not found on receipt · defaults to today"
+                                },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+
+                    Text(
+                        text = "Change",
+                        style = MaterialTheme.typography.labelLarge,
+                        color =
+                            if (enabled) {
+                                colors.onSurface
+                            } else {
+                                colors.onSurfaceVariant
+                            }
                     )
                 }
             }
@@ -572,28 +671,43 @@ private fun ReviewStep(state: ReceiptImportUiState, viewModel: ReceiptImportView
     ) {
         state.items.forEach { item ->
             key(item.key) {
-                ReviewItemCard(item = item, currency = draft.currency, enabled = enabled, viewModel = viewModel)
+                ReviewItemCard(
+                    item = item,
+                    currency = draft.currency,
+                    purchaseDate = purchaseDate,
+                    enabled = enabled,
+                    viewModel = viewModel
+                )
             }
         }
     }
 
     Text(
-        text = "Prices are shown so you can check the receipt. Tipid saves names, quantities, categories and expiry to your pantry.",
+        text =
+            "Tipid uses the receipt purchase date and the AI-estimated shelf life " +
+                "you review below. Estimated expiry is purchase date plus shelf life.",
         style = MaterialTheme.typography.bodySmall,
         color = colors.onSurfaceVariant
     )
 
-    state.saveError?.let {
-        Text(text = it, style = MaterialTheme.typography.bodySmall, color = colors.error)
+    state.saveError?.let { message ->
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.error
+        )
     }
 
     TipidPrimaryButton(
-        text = when {
-            state.isSaving -> "Adding..."
-            state.items.size == 1 -> "Add 1 item to pantry"
-            else -> "Add ${state.items.size} items to pantry"
+        text =
+            when {
+                state.isSaving -> "Adding..."
+                state.items.size == 1 -> "Add 1 item to pantry"
+                else -> "Add ${state.items.size} items to pantry"
+            },
+        onClick = {
+            viewModel.confirm(today)
         },
-        onClick = { viewModel.confirm(LocalDate.now()) },
         enabled = enabled && state.items.isNotEmpty()
     )
 }
@@ -602,10 +716,20 @@ private fun ReviewStep(state: ReceiptImportUiState, viewModel: ReceiptImportView
 private fun ReviewItemCard(
     item: ReceiptReviewItem,
     currency: String,
+    purchaseDate: LocalDate,
     enabled: Boolean,
     viewModel: ReceiptImportViewModel
 ) {
     val colors = MaterialTheme.colorScheme
+    val expiryDate = item.expiresInDays?.let(purchaseDate::plusDays)
+    val expiryOptions = listOf(
+        null to "No expiry",
+        3L to "3 days",
+        7L to "1 week",
+        14L to "2 weeks",
+        30L to "1 month"
+    )
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -613,65 +737,187 @@ private fun ReviewItemCard(
         border = BorderStroke(1.dp, colors.outlineVariant),
         shadowElevation = 0.dp
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 SoftInput(
                     value = item.name,
-                    onValueChange = { viewModel.updateName(item.key, it) },
+                    onValueChange = {
+                        viewModel.updateName(item.key, it)
+                    },
                     label = "Ingredient",
                     enabled = enabled,
                     modifier = Modifier.weight(1f)
                 )
+
                 SoftInput(
                     value = item.quantityText,
-                    onValueChange = { viewModel.updateQuantity(item.key, it) },
+                    onValueChange = {
+                        viewModel.updateQuantity(item.key, it)
+                    },
                     label = "Qty",
                     enabled = enabled,
                     keyboardType = KeyboardType.Decimal,
                     modifier = Modifier.width(76.dp)
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 ChoicePill(
                     selected = item.unit,
                     values = PantryUnit.entries,
-                    label = { it.name.lowercase(Locale.US).replace('_', ' ') },
+                    label = {
+                        it.name.lowercase(Locale.US).replace('_', ' ')
+                    },
                     enabled = enabled,
-                    onSelect = { viewModel.setUnit(item.key, it) }
+                    onSelect = {
+                        viewModel.setUnit(item.key, it)
+                    }
                 )
+
                 ChoicePill(
                     selected = item.category,
                     values = PantryCategory.entries,
                     label = { it.displayName },
                     enabled = enabled,
-                    onSelect = { viewModel.setCategory(item.key, it) }
+                    onSelect = {
+                        viewModel.setCategory(item.key, it)
+                    }
                 )
+
                 Spacer(modifier = Modifier.weight(1f))
-                item.price?.let {
+
+                item.price?.let { price ->
                     Text(
-                        text = ReceiptTextFormat.formatMoney(currency, it),
+                        text = ReceiptTextFormat.formatMoney(
+                            currency,
+                            price
+                        ),
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.onSurfaceVariant
                     )
                 }
             }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(colors.surfaceContainer)
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        TipidEyebrow(
+                            text =
+                                if (item.expiresInDays != null) {
+                                    "AI estimate"
+                                } else {
+                                    "Freshness"
+                                }
+                        )
+
+                        Text(
+                            text =
+                                expiryDate?.let { date ->
+                                    "Estimated expiry ${PantryLogic.formatDate(date)}"
+                                } ?: "No estimate available",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.onSurface
+                        )
+
+                        Text(
+                            text =
+                                item.expiresInDays?.let { days ->
+                                    when (days) {
+                                        0L -> "Expires on purchase date"
+                                        1L -> "1-day shelf life"
+                                        else -> "$days-day shelf life"
+                                    }
+                                } ?: "AI could not estimate this item reliably",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+
+                    Text(
+                        text =
+                            item.expiresInDays?.let { days ->
+                                if (days == 1L) {
+                                    "1 day"
+                                } else {
+                                    "$days days"
+                                }
+                            } ?: "No expiry",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.onSurface
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    expiryOptions.forEach { option ->
+                        val days = option.first
+                        val label = option.second
+
+                        Pill(
+                            text = label,
+                            enabled = enabled,
+                            emphasized = item.expiresInDays == days,
+                            onClick = {
+                                viewModel.updateExpiry(
+                                    key = item.key,
+                                    expiresInDays = days
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = item.expiresInDays?.let { days ->
-                        if (days == 1L) "Use within 1 day" else "Use within $days days"
-                    } ?: "No expiry",
+                    text =
+                        "Purchased ${PantryLogic.formatDate(purchaseDate)}" +
+                            if (expiryDate != null) {
+                                " · estimated expiry ${PantryLogic.formatDate(expiryDate)}"
+                            } else {
+                                ""
+                            },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
+
                 Text(
                     text = "Remove",
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.error,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .clickable(enabled = enabled, role = Role.Button) { viewModel.removeItem(item.key) }
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .clickable(
+                            enabled = enabled,
+                            role = Role.Button
+                        ) {
+                            viewModel.removeItem(item.key)
+                        }
+                        .padding(
+                            horizontal = 8.dp,
+                            vertical = 6.dp
+                        )
                 )
             }
         }

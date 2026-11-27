@@ -9,12 +9,20 @@ import com.julesmeister.tipid.data.local.dao.GroceryDao
 import com.julesmeister.tipid.data.local.dao.PantryDao
 import com.julesmeister.tipid.data.local.entity.GroceryEntity
 import com.julesmeister.tipid.data.local.entity.PantryEntity
+import com.julesmeister.tipid.data.local.purchase.PriceObservationEntity
+import com.julesmeister.tipid.data.local.purchase.PurchaseDao
+import com.julesmeister.tipid.data.local.purchase.PurchaseEntity
+import com.julesmeister.tipid.data.local.purchase.PurchaseItemEntity
 
 @Database(
     entities = [PantryEntity::class,
         GroceryEntity::class,
-        MealPlanEntity::class],
-    version = 2,
+        MealPlanEntity::class,
+        PurchaseEntity::class,
+        PurchaseItemEntity::class,
+        PriceObservationEntity::class
+    ],
+    version = 4,
     exportSchema = true
 )
 abstract class TipidDatabase : RoomDatabase() {
@@ -22,6 +30,8 @@ abstract class TipidDatabase : RoomDatabase() {
     abstract fun pantryDao(): PantryDao
 
     abstract fun groceryDao(): GroceryDao
+
+    abstract fun purchaseDao(): PurchaseDao
 
     companion object {
         const val DATABASE_NAME = "tipid.db"

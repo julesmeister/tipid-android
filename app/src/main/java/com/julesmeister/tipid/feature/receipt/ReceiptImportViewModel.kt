@@ -2,6 +2,12 @@ package com.julesmeister.tipid.feature.receipt
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
+import com.julesmeister.tipid.data.local.TipidDatabase
+import com.julesmeister.tipid.data.local.purchase.PriceObservationEntity
+import com.julesmeister.tipid.data.local.purchase.PurchaseDao
+import com.julesmeister.tipid.data.local.purchase.PurchaseEntity
+import com.julesmeister.tipid.data.local.purchase.PurchaseItemEntity
 import com.julesmeister.tipid.domain.model.PantryCategory
 import com.julesmeister.tipid.domain.model.PantryItem
 import com.julesmeister.tipid.domain.model.PantryUnit
@@ -24,6 +30,7 @@ data class ReceiptImportUiState(
     val issues: List<ReceiptParseIssue> = emptyList(),
     val warnings: List<String> = emptyList(),
     val draft: ReceiptDraft? = null,
+    val purchaseDate: LocalDate? = null,
     val items: List<ReceiptReviewItem> = emptyList(),
     val isSaving: Boolean = false,
     val saveError: String? = null,
@@ -32,7 +39,9 @@ data class ReceiptImportUiState(
 
 @HiltViewModel
 class ReceiptImportViewModel @Inject constructor(
-    private val pantryRepository: PantryRepository
+    private val pantryRepository: PantryRepository,
+    private val purchaseDao: PurchaseDao,
+    private val database: TipidDatabase
 ) : ViewModel() {
     private val state = MutableStateFlow(ReceiptImportUiState())
     val uiState = state.asStateFlow()
@@ -70,6 +79,7 @@ class ReceiptImportViewModel @Inject constructor(
             current.copy(
                 step = ReceiptImportStep.REVIEW,
                 draft = draft,
+                purchaseDate = draft.date ?: LocalDate.now(),
                 issues = emptyList(),
                 warnings = result.warnings,
                 items = draft.items.map {
@@ -82,6 +92,18 @@ class ReceiptImportViewModel @Inject constructor(
         }
     }
 
+    fun setPurchaseDate(date: LocalDate) = edit { current ->
+        current.copy(
+            purchaseDate = date,
+            saveError = null
+        )
+    }
+
+    fun updateExpiry(key: Int, expiresInDays: Long?) =
+        updateItem(key) { item ->
+            item.copy(expiresInDays = expiresInDays)
+        }
+
     fun updateName(key: Int, name: String) = updateItem(key) { it.copy(name = name) }
     fun updateQuantity(key: Int, value: String) = updateItem(key) { it.copy(quantityText = value) }
     fun setUnit(key: Int, unit: PantryUnit) = updateItem(key) { it.copy(unit = unit) }
@@ -93,36 +115,153 @@ class ReceiptImportViewModel @Inject constructor(
     fun confirm(today: LocalDate) {
         val current = state.value
         if (current.step != ReceiptImportStep.REVIEW || current.isSaving || current.importedCount != null) return
+
         val problem = ReceiptReviewRules.firstProblem(current.items)
         if (problem != null) {
             state.value = current.copy(saveError = problem)
             return
         }
 
+        val purchaseDate = current.purchaseDate ?: current.draft?.date ?: today
+        if (purchaseDate.isAfter(today)) {
+            state.value = current.copy(
+                saveError = "Purchase date cannot be in the future."
+            )
+            return
+        }
+
         state.value = current.copy(isSaving = true, saveError = null)
+
         viewModelScope.launch {
             try {
                 val now = System.currentTimeMillis()
-                val items = current.items.map { item ->
+                val purchaseId = UUID.randomUUID().toString()
+                val storeName = current.draft?.store
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                val currency = current.draft?.currency
+                    ?.trim()
+                    ?.uppercase()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: "PHP"
+
+                val pantryItems = current.items.map { item ->
                     PantryItem(
                         id = UUID.randomUUID().toString(),
                         name = item.name.trim(),
-                        quantity = requireNotNull(ReceiptTextParser.quantity(item.quantityText)),
+                        quantity = requireNotNull(
+                            ReceiptTextParser.quantity(item.quantityText)
+                        ),
                         unit = item.unit,
                         category = item.category,
-                        expiryDate = item.expiresInDays?.let { today.plusDays(it) },
+                        purchaseDate = purchaseDate,
+                        expiryDate =
+                            item.expiresInDays?.let(purchaseDate::plusDays),
                         isFrozen = false,
                         createdAtEpochMillis = now,
                         updatedAtEpochMillis = now
                     )
                 }
-                pantryRepository.saveAll(items)
-                state.update { it.copy(isSaving = false, importedCount = items.size) }
+
+                val purchase = PurchaseEntity(
+                    id = purchaseId,
+                    storeName = storeName,
+                    purchasedAtEpochDay = purchaseDate.toEpochDay(),
+                    currency = currency,
+                    declaredTotal =
+                        current.draft?.declaredTotal?.toDouble(),
+                    source = "PASTED_AI_RECEIPT",
+                    createdAtEpochMillis = now
+                )
+
+                val purchaseItems =
+                    current.items.zip(pantryItems).map { pair ->
+                        val reviewItem = pair.first
+                        val pantryItem = pair.second
+                        val normalizedName =
+                            reviewItem.name.trim().lowercase()
+                        val purchaseItemId =
+                            UUID.randomUUID().toString()
+
+                        PurchaseItemEntity(
+                            id = purchaseItemId,
+                            purchaseId = purchaseId,
+                            pantryItemId = pantryItem.id,
+                            name = reviewItem.name.trim(),
+                            normalizedName = normalizedName,
+                            quantity = pantryItem.quantity,
+                            unit = pantryItem.unit.name,
+                            category = pantryItem.category.name,
+                            linePrice = reviewItem.price?.toDouble(),
+                            estimatedShelfLifeDays =
+                                reviewItem.expiresInDays,
+                            estimatedExpiryEpochDay =
+                                pantryItem.expiryDate?.toEpochDay()
+                        )
+                    }
+
+                val observations =
+                    current.items.zip(purchaseItems).mapNotNull { pair ->
+                        val reviewItem = pair.first
+                        val purchaseItem = pair.second
+                        val price = reviewItem.price?.toDouble()
+                        val quantity =
+                            ReceiptTextParser.quantity(
+                                reviewItem.quantityText
+                            )
+
+                        if (
+                            storeName == null ||
+                            price == null ||
+                            quantity == null ||
+                            quantity <= 0.0
+                        ) {
+                            null
+                        } else {
+                            PriceObservationEntity(
+                                id = UUID.randomUUID().toString(),
+                                purchaseId = purchaseId,
+                                purchaseItemId = purchaseItem.id,
+                                normalizedName =
+                                    purchaseItem.normalizedName,
+                                displayName = purchaseItem.name,
+                                storeName = storeName,
+                                currency = currency,
+                                packQuantity = quantity,
+                                unit = reviewItem.unit.name,
+                                packPrice = price,
+                                unitPrice = price / quantity,
+                                observedAtEpochDay =
+                                    purchaseDate.toEpochDay(),
+                                createdAtEpochMillis = now
+                            )
+                        }
+                    }
+
+                database.withTransaction {
+                    purchaseDao.insertPurchaseGraph(
+                        purchase = purchase,
+                        items = purchaseItems,
+                        observations = observations
+                    )
+                    pantryRepository.saveAll(pantryItems)
+                }
+                state.update {
+                    it.copy(
+                        isSaving = false,
+                        importedCount = pantryItems.size
+                    )
+                }
             } catch (cancelled: CancellationException) {
                 state.update { it.copy(isSaving = false) }
                 throw cancelled
             } catch (failure: Exception) {
-                state.update { it.copy(isSaving = false, saveError = "Could not save the items. Please try again.") }
+                state.update {
+                    it.copy(
+                        isSaving = false,
+                        saveError = "Could not save the items. Please try again."
+                    )
+                }
             }
         }
     }

@@ -56,9 +56,9 @@ object ReceiptTextFormat {
         DATE: 2026-11-27
         CURRENCY: PHP
         ITEMS:
-        Eggs | 12 | PIECE | 126.00 | PROTEIN |
-        Chicken Breast | 1 | KILOGRAM | 285.00 | PROTEIN |
-        Rice | 5 | KILOGRAM | 310.00 | GRAIN |
+        Eggs | 12 | PIECE | 126.00 | PROTEIN | 21
+        Chicken Breast | 1 | KILOGRAM | 285.00 | PROTEIN | 2
+        Rice | 5 | KILOGRAM | 310.00 | GRAIN | 365
         TOTAL: 721.00
         END
     """.trimIndent()
@@ -72,7 +72,7 @@ object ReceiptTextFormat {
         DATE: <YYYY-MM-DD>
         CURRENCY: <three-letter currency code>
         ITEMS:
-        <name> | <quantity> | <unit> | <line price> | <category> | <expires in days>
+        <name> | <quantity> | <unit> | <line price> | <category> | <estimated shelf life in days>
         TOTAL: <receipt total>
         END
 
@@ -83,7 +83,15 @@ object ReceiptTextFormat {
         Use one of these units: ${unitNames()}.
         Use one of these categories: ${categoryNames()}.
         Leave unknown prices, categories and receipt metadata blank. Do not invent quantities or unreadable items.
-        Leave expires in days blank unless the receipt explicitly states how many days remain.
+        Estimate a conservative household shelf life in days for every item you can identify reliably.
+        Base the estimate on the food and whether the receipt clearly indicates fresh, refrigerated, frozen, packaged, canned, or shelf-stable storage.
+        Treat the number as shelf life from the receipt purchase date, not days remaining from today.
+        Use normal household storage appropriate to the identified item.
+        Prefer a shorter, safer estimate when several values are plausible.
+        Examples: fresh fish 1, fresh chicken 2, milk 7, bread 5, leafy vegetables 5, eggs 21, dry rice 365, canned food 730.
+        Leave estimated shelf life blank only when the item cannot be identified well enough to make a reasonable estimate.
+        Do not use 0 to represent unknown. Use 0 only when same-day use is genuinely appropriate.
+        These values are AI estimates, not manufacturer or package expiry dates, and the user will review them before saving.
         Do not output discount, VAT, bag fee, tender or change rows. Copy the actual printed total if legible.
         Keep the pipe separators even when an optional field is blank. Do not put pipes inside item names.
     """.trimIndent() + "\n\nExample:\n" + example()

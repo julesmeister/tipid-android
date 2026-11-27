@@ -2,6 +2,8 @@ package com.julesmeister.tipid.feature.pantry
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.julesmeister.tipid.data.local.purchase.PantryPurchaseProvenanceRow
+import com.julesmeister.tipid.data.local.purchase.PurchaseDao
 import com.julesmeister.tipid.domain.model.PantryCategory
 import com.julesmeister.tipid.domain.model.PantryItem
 import com.julesmeister.tipid.domain.model.PantryUnit
@@ -16,12 +18,28 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 @HiltViewModel
 class PantryViewModel @Inject constructor(
-    private val repository: PantryRepository
+    private val repository: PantryRepository,
+    purchaseDao: PurchaseDao
 ) : ViewModel() {
+
+    val purchaseProvenance:
+        StateFlow<Map<String, PantryPurchaseProvenanceRow>> =
+        purchaseDao.observePantryProvenance()
+            .map { rows ->
+                rows.associateBy { row ->
+                    row.pantryItemId
+                }
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000L),
+                initialValue = emptyMap()
+            )
 
     private data class PantryTransient(
         val isAddDialogVisible: Boolean = false,
@@ -172,6 +190,7 @@ class PantryViewModel @Inject constructor(
         quantity: Double,
         unit: PantryUnit,
         category: PantryCategory,
+        purchaseDate: LocalDate?,
         expiryDate: LocalDate?,
         isFrozen: Boolean
     ) {
@@ -194,7 +213,8 @@ class PantryViewModel @Inject constructor(
                         expiryDate = expiryDate,
                         isFrozen = isFrozen,
                         createdAtEpochMillis = now,
-                        updatedAtEpochMillis = now
+                        updatedAtEpochMillis = now,
+                        purchaseDate = purchaseDate
                     )
                 )
             }.onSuccess {
@@ -211,6 +231,7 @@ class PantryViewModel @Inject constructor(
         quantity: Double,
         unit: PantryUnit,
         category: PantryCategory,
+        purchaseDate: LocalDate?,
         expiryDate: LocalDate?,
         isFrozen: Boolean
     ) {
@@ -236,6 +257,7 @@ class PantryViewModel @Inject constructor(
                         quantity = quantity,
                         unit = unit,
                         category = category,
+                        purchaseDate = purchaseDate,
                         expiryDate = expiryDate,
                         isFrozen = isFrozen,
                         updatedAtEpochMillis = System.currentTimeMillis()
@@ -247,6 +269,32 @@ class PantryViewModel @Inject constructor(
                 }
             }.onFailure { throwable ->
                 setError(throwable.message ?: "Unable to save changes.")
+            }
+        }
+    }
+
+    fun setPurchaseDate(id: String, date: LocalDate) {
+        val existing = uiState.value.allItems.firstOrNull { it.id == id }
+        if (existing == null) {
+            setError("This ingredient no longer exists.")
+            return
+        }
+        val expiry = existing.expiryDate
+        if (expiry != null && expiry.isBefore(date)) {
+            setError("Purchase date cannot be after the expiry date.")
+            return
+        }
+
+        viewModelScope.launch {
+            runCatching {
+                repository.save(
+                    existing.copy(
+                        purchaseDate = date,
+                        updatedAtEpochMillis = System.currentTimeMillis()
+                    )
+                )
+            }.onFailure { throwable ->
+                setError(throwable.message ?: "Unable to save the purchase date.")
             }
         }
     }
@@ -341,7 +389,8 @@ class PantryViewModel @Inject constructor(
                         expiryDate = today.plusDays(3),
                         isFrozen = false,
                         createdAtEpochMillis = now,
-                        updatedAtEpochMillis = now
+                        updatedAtEpochMillis = now,
+                        purchaseDate = today.minusDays(1)
                     ),
                     PantryItem(
                         id = UUID.randomUUID().toString(),
@@ -352,7 +401,8 @@ class PantryViewModel @Inject constructor(
                         expiryDate = null,
                         isFrozen = false,
                         createdAtEpochMillis = now,
-                        updatedAtEpochMillis = now
+                        updatedAtEpochMillis = now,
+                        purchaseDate = today.minusDays(7)
                     ),
                     PantryItem(
                         id = UUID.randomUUID().toString(),
@@ -363,7 +413,8 @@ class PantryViewModel @Inject constructor(
                         expiryDate = today.plusDays(14),
                         isFrozen = true,
                         createdAtEpochMillis = now,
-                        updatedAtEpochMillis = now
+                        updatedAtEpochMillis = now,
+                        purchaseDate = today.minusDays(2)
                     ),
                     PantryItem(
                         id = UUID.randomUUID().toString(),
@@ -374,7 +425,8 @@ class PantryViewModel @Inject constructor(
                         expiryDate = today.plusDays(8),
                         isFrozen = false,
                         createdAtEpochMillis = now,
-                        updatedAtEpochMillis = now
+                        updatedAtEpochMillis = now,
+                        purchaseDate = today.minusDays(4)
                     )
                 )
             )

@@ -14,5 +14,6 @@ data class PantryEntity(
     val expiryDateEpochDay: Long?,
     val isFrozen: Boolean,
     val createdAtEpochMillis: Long,
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    val purchaseDateEpochDay: Long? = null
 )

@@ -88,4 +88,38 @@ class PantryLogicTest {
         assertEquals("Expiring", PantryLogic.enumLabel("EXPIRING"))
         assertEquals("27 Nov 2026", PantryLogic.formatDate(today))
     }
+    @Test
+    fun freshnessCalculatesAgeRemainingAndPercentage() {
+        val freshness = PantryLogic.freshness(
+            purchaseDate = today.minusDays(4),
+            expiryDate = today.plusDays(6),
+            today = today
+        )
+
+        assertEquals(4L, freshness.ageDays)
+        assertEquals(6L, freshness.remainingDays)
+        assertEquals(10L, freshness.shelfLifeDays)
+        assertEquals(0.6f, freshness.remainingFraction!!, 0.0001f)
+    }
+
+    @Test
+    fun freshnessKeepsUnknownPurchaseSeparateFromRemainingDays() {
+        val freshness = PantryLogic.freshness(
+            purchaseDate = null,
+            expiryDate = today.plusDays(6),
+            today = today
+        )
+
+        assertNull(freshness.ageDays)
+        assertEquals(6L, freshness.remainingDays)
+        assertNull(freshness.shelfLifeDays)
+        assertNull(freshness.remainingFraction)
+    }
+
+    @Test
+    fun purchaseDateOffsetsAreIndependentFromExpiryOptions() {
+        assertEquals(today, PantryLogic.dateFromOffset(today, 0L))
+        assertEquals(today.minusDays(7), PantryLogic.dateFromOffset(today, -7L))
+        assertNull(PantryLogic.dateFromOffset(today, null))
+    }
 }

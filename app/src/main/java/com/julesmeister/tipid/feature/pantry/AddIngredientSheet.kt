@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -40,6 +41,19 @@ import com.julesmeister.tipid.ui.theme.TipidThemeTokens
 import java.math.BigDecimal
 import java.time.LocalDate
 
+private enum class PurchaseDateOption(
+    val daysFromToday: Long?,
+    val label: String
+) {
+    UNKNOWN(null, "Unknown"),
+    TODAY(0L, "Today"),
+    YESTERDAY(-1L, "Yesterday"),
+    THREE_DAYS_AGO(-3L, "3 days ago"),
+    ONE_WEEK_AGO(-7L, "1 week ago"),
+    TWO_WEEKS_AGO(-14L, "2 weeks ago"),
+    ONE_MONTH_AGO(-30L, "1 month ago")
+}
+
 /**
  * Create and update share one form. Pass [initial] to edit an existing item;
  * its current expiry date is kept unless a new expiry option is chosen.
@@ -50,12 +64,13 @@ internal fun AddIngredientSheet(
     today: LocalDate,
     errorMessage: String?,
     onDismiss: () -> Unit,
-    onSave: (String, Double, PantryUnit, PantryCategory, LocalDate?, Boolean) -> Unit,
+    onSave: (String, Double, PantryUnit, PantryCategory, LocalDate?, LocalDate?, Boolean) -> Unit,
     initial: PantryItem? = null
 ) {
     val spacing = TipidThemeTokens.spacing
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isEditing = initial != null
+    val keptPurchase = initial?.purchaseDate
     val keptExpiry = initial?.expiryDate
 
     var name by rememberSaveable { mutableStateOf(initial?.name ?: "") }
@@ -70,6 +85,13 @@ internal fun AddIngredientSheet(
                 ?: PantryCategory.entries.first()
         )
     }
+    var purchaseDateOption by rememberSaveable {
+        mutableStateOf<PurchaseDateOption?>(
+            if (isEditing && keptPurchase != null) null
+            else if (isEditing) PurchaseDateOption.UNKNOWN
+            else PurchaseDateOption.TODAY
+        )
+    }
     var expiry by rememberSaveable {
         mutableStateOf<ExpiryOption?>(if (keptExpiry != null) null else ExpiryOption.NONE)
     }
@@ -77,6 +99,12 @@ internal fun AddIngredientSheet(
     var localError by rememberSaveable { mutableStateOf<String?>(null) }
 
     val step = PantryFormLogic.stepFor(unit.name)
+    val purchaseOptions: List<PurchaseDateOption?> =
+        if (isEditing && keptPurchase != null) {
+            listOf<PurchaseDateOption?>(null) + PurchaseDateOption.entries
+        } else {
+            PurchaseDateOption.entries
+        }
     val expiryOptions: List<ExpiryOption?> =
         if (keptExpiry != null) listOf<ExpiryOption?>(null) + ExpiryOption.entries else ExpiryOption.entries
 
@@ -160,15 +188,31 @@ internal fun AddIngredientSheet(
                 onSelect = { category = it }
             )
 
-            PantryOptionGroup<ExpiryOption?>(
-                title = "Expires in",
-                options = expiryOptions,
-                selected = expiry,
-                label = { option ->
-                    option?.label ?: ("Keep " + PantryLogic.formatDate(keptExpiry ?: today))
-                },
-                onSelect = { expiry = it }
-            )
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TipidEyebrow(text = "Dates")
+                    Text("Purchase and expiry are tracked separately.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    PantryOptionGroup<PurchaseDateOption?>(
+                        title = "Purchased",
+                        options = purchaseOptions,
+                        selected = purchaseDateOption,
+                        label = { option ->
+                            option?.label ?: ("Keep " + PantryLogic.formatDate(keptPurchase ?: today))
+                        },
+                        onSelect = { purchaseDateOption = it; localError = null }
+                    )
+        
+                    PantryOptionGroup<ExpiryOption?>(
+                        title = "Expires in",
+                        options = expiryOptions,
+                        selected = expiry,
+                        label = { option ->
+                            option?.label ?: ("Keep " + PantryLogic.formatDate(keptExpiry ?: today))
+                        },
+                        onSelect = { expiry = it; localError = null }
+                    )
+                }
+            }
 
             FrozenInlineToggle(
                 checked = frozen,
@@ -187,13 +231,24 @@ internal fun AddIngredientSheet(
                 text = if (isEditing) "Save changes" else "Add to pantry",
                 onClick = {
                     val quantity = PantryLogic.parseQuantity(quantityText)
+                    val purchaseOption = purchaseDateOption
+                    val resolvedPurchase =
+                        if (purchaseOption == null) {
+                            keptPurchase
+                        } else {
+                            PantryLogic.dateFromOffset(today, purchaseOption.daysFromToday)
+                        }
                     val option = expiry
                     val resolvedExpiry =
                         if (option == null) keptExpiry else PantryLogic.expiryDate(today, option)
                     when {
+                        resolvedPurchase != null &&
+                            resolvedExpiry != null &&
+                            resolvedExpiry.isBefore(resolvedPurchase) ->
+                            localError = "Expiry cannot be before the purchase date."
                         name.isBlank() -> localError = "Enter an ingredient name."
                         quantity == null -> localError = "Enter a quantity greater than zero."
-                        else -> onSave(name.trim(), quantity, unit, category, resolvedExpiry, frozen)
+                        else -> onSave(name.trim(), quantity, unit, category, resolvedPurchase, resolvedExpiry, frozen)
                     }
                 }
             )

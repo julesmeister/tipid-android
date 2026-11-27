@@ -11,5 +11,6 @@ data class PantryItem(
     val expiryDate: LocalDate?,
     val isFrozen: Boolean,
     val createdAtEpochMillis: Long,
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    val purchaseDate: LocalDate? = null
 )

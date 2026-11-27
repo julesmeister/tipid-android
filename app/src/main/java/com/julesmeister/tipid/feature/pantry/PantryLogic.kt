@@ -3,11 +3,19 @@ package com.julesmeister.tipid.feature.pantry
 import com.julesmeister.tipid.domain.model.PantryItem
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 data class PantryGroup(
     val title: String,
     val items: List<PantryItem>
+)
+
+data class PantryFreshness(
+    val ageDays: Long?,
+    val remainingDays: Long?,
+    val shelfLifeDays: Long?,
+    val remainingFraction: Float?
 )
 
 enum class ExpiryOption(
@@ -61,6 +69,50 @@ object PantryLogic {
 
     fun expiryDate(today: LocalDate, option: ExpiryOption): LocalDate? =
         option.days?.let { today.plusDays(it) }
+
+    fun freshness(
+        purchaseDate: LocalDate?,
+        expiryDate: LocalDate?,
+        today: LocalDate
+    ): PantryFreshness {
+        val ageDays =
+            purchaseDate?.let { ChronoUnit.DAYS.between(it, today) }
+
+        val remainingDays =
+            expiryDate?.let { ChronoUnit.DAYS.between(today, it) }
+
+        val shelfLifeDays =
+            if (purchaseDate != null && expiryDate != null) {
+                ChronoUnit.DAYS.between(purchaseDate, expiryDate)
+            } else {
+                null
+            }
+
+        val remainingFraction =
+            if (
+                shelfLifeDays != null &&
+                shelfLifeDays > 0L &&
+                remainingDays != null
+            ) {
+                (remainingDays.toFloat() / shelfLifeDays.toFloat())
+                    .coerceIn(0f, 1f)
+            } else {
+                null
+            }
+
+        return PantryFreshness(
+            ageDays = ageDays,
+            remainingDays = remainingDays,
+            shelfLifeDays = shelfLifeDays,
+            remainingFraction = remainingFraction
+        )
+    }
+
+    fun dateFromOffset(
+        today: LocalDate,
+        daysFromToday: Long?
+    ): LocalDate? =
+        daysFromToday?.let(today::plusDays)
 
     fun enumLabel(name: String): String =
         name.lowercase(Locale.US)

@@ -16,7 +16,8 @@ fun PantryEntity.toDomain(): PantryItem {
         expiryDate = expiryDateEpochDay?.let(LocalDate::ofEpochDay),
         isFrozen = isFrozen,
         createdAtEpochMillis = createdAtEpochMillis,
-        updatedAtEpochMillis = updatedAtEpochMillis
+        updatedAtEpochMillis = updatedAtEpochMillis,
+        purchaseDate = purchaseDateEpochDay?.let(LocalDate::ofEpochDay)
     )
 }
 
@@ -30,7 +31,8 @@ fun PantryItem.toEntity(): PantryEntity {
         expiryDateEpochDay = expiryDate?.toEpochDay(),
         isFrozen = isFrozen,
         createdAtEpochMillis = createdAtEpochMillis,
-        updatedAtEpochMillis = updatedAtEpochMillis
+        updatedAtEpochMillis = updatedAtEpochMillis,
+        purchaseDateEpochDay = purchaseDate?.toEpochDay()
     )
 }
 

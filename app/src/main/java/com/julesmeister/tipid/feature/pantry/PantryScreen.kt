@@ -36,12 +36,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -65,9 +69,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.julesmeister.tipid.data.local.purchase.PantryPurchaseProvenanceRow
 import com.julesmeister.tipid.domain.model.PantryItem
 import com.julesmeister.tipid.feature.home.DiscoverLogic
 import com.julesmeister.tipid.feature.home.ExpiryUrgency
+import com.julesmeister.tipid.feature.purchase.PurchaseHistoryView
 import com.julesmeister.tipid.ui.components.TipidEmptyState
 import com.julesmeister.tipid.ui.components.TipidEyebrow
 import com.julesmeister.tipid.ui.components.TipidFullScreenLoading
@@ -86,12 +92,29 @@ fun PantryScreen(
     viewModel: PantryViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val provenanceByPantryId by
+        viewModel.purchaseProvenance.collectAsStateWithLifecycle()
     val today = remember { LocalDate.now() }
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var datePickerId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedView by rememberSaveable {
+        mutableStateOf(PantryInlineView.PANTRY)
+    }
+    var requestedPurchaseId by rememberSaveable {
+        mutableStateOf<String?>(null)
+    }
 
-    BackHandler(enabled = uiState.isEditMode) {
-        viewModel.exitEditMode()
+    BackHandler(
+        enabled =
+            uiState.isEditMode ||
+                selectedView != PantryInlineView.PANTRY
+    ) {
+        if (uiState.isEditMode) {
+            viewModel.exitEditMode()
+        } else {
+            selectedView = PantryInlineView.PANTRY
+        }
     }
 
     LaunchedEffect(uiState.undoMessage) {
@@ -133,18 +156,41 @@ fun PantryScreen(
     ) {
         item(key = "pantry-header") {
             PantryHeader(
+                selectedView = selectedView,
                 summary =
-                    if (uiState.isEditMode) {
-                        "Tap ingredients to select. Long-press any row to start."
-                    } else {
-                        DiscoverLogic.pantrySummary(uiState.allItems.size, expiringCount)
+                    when {
+                        uiState.isEditMode -> "Tap items to select"
+                        selectedView == PantryInlineView.HISTORY ->
+                            "Receipts saved on this device"
+                        else ->
+                            DiscoverLogic.pantrySummary(
+                                uiState.allItems.size,
+                                expiringCount
+                            )
                     },
                 isEditMode = uiState.isEditMode,
                 canEdit = uiState.allItems.isNotEmpty(),
+                onSelectView = { view ->
+                    if (uiState.isEditMode) {
+                        viewModel.exitEditMode()
+                    }
+                    selectedView = view
+                },
                 onAdd = viewModel::showAddDialog,
                 onToggleEdit = viewModel::toggleEditMode
             )
         }
+
+        if (selectedView == PantryInlineView.HISTORY) {
+            item(key = "purchase-history-inline") {
+                PurchaseHistoryView(
+                    requestedPurchaseId = requestedPurchaseId,
+                    onRequestedPurchaseConsumed = {
+                        requestedPurchaseId = null
+                    }
+                )
+            }
+        } else {
 
         item(key = "pantry-selection-bar") {
             AnimatedVisibility(
@@ -275,6 +321,8 @@ fun PantryScreen(
                 }
             }
         }
+
+        }
     }
 
     val editing = uiState.editingItem
@@ -287,11 +335,28 @@ fun PantryScreen(
                 onDismiss = {
                     if (editing != null) viewModel.stopEditing() else viewModel.hideAddDialog()
                 },
-                onSave = { name, quantity, unit, category, expiry, frozen ->
+                onSave = { name, quantity, unit, category, purchase, expiry, frozen ->
                     if (editing != null) {
-                        viewModel.updateItem(editing.id, name, quantity, unit, category, expiry, frozen)
+                        viewModel.updateItem(
+                            editing.id,
+                            name,
+                            quantity,
+                            unit,
+                            category,
+                            purchase,
+                            expiry,
+                            frozen
+                        )
                     } else {
-                        viewModel.addItem(name, quantity, unit, category, expiry, frozen)
+                        viewModel.addItem(
+                            name,
+                            quantity,
+                            unit,
+                            category,
+                            purchase,
+                            expiry,
+                            frozen
+                        )
                     }
                 }
             )
@@ -302,11 +367,21 @@ fun PantryScreen(
     if (detailItem != null) {
         ItemDetailSheet(
             item = detailItem,
+            provenance = provenanceByPantryId[detailItem.id],
             today = today,
             onDismiss = { detailId = null },
+            onOpenReceipt = { purchaseId ->
+                detailId = null
+                requestedPurchaseId = purchaseId
+                selectedView = PantryInlineView.HISTORY
+            },
             onEdit = {
                 detailId = null
                 viewModel.startEditing(detailItem)
+            },
+            onPickPurchaseDate = {
+                detailId = null
+                datePickerId = detailItem.id
             },
             onRemove = {
                 detailId = null
@@ -314,6 +389,27 @@ fun PantryScreen(
             }
         )
     }
+
+    val datePickerItem = datePickerId?.let { id -> uiState.allItems.firstOrNull { it.id == id } }
+    if (datePickerItem != null) {
+        val expiry = datePickerItem.expiryDate
+        PantryDatePickerSheet(
+            title = "When did you buy it?",
+            initial = datePickerItem.purchaseDate,
+            today = today,
+            latest = if (expiry != null && expiry.isBefore(today)) expiry else today,
+            onDismiss = {
+                datePickerId = null
+                detailId = datePickerItem.id
+            },
+            onConfirm = { date ->
+                viewModel.setPurchaseDate(datePickerItem.id, date)
+                datePickerId = null
+                detailId = datePickerItem.id
+            }
+        )
+    }
+
 
     if (confirmDelete) {
         val count = selectedItems.size
@@ -356,11 +452,18 @@ fun PantryScreen(
     }
 }
 
+private enum class PantryInlineView {
+    PANTRY,
+    HISTORY
+}
+
 @Composable
 private fun PantryHeader(
+    selectedView: PantryInlineView,
     summary: String,
     isEditMode: Boolean,
     canEdit: Boolean,
+    onSelectView: (PantryInlineView) -> Unit,
     onAdd: () -> Unit,
     onToggleEdit: () -> Unit
 ) {
@@ -375,15 +478,24 @@ private fun PantryHeader(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            TipidEyebrow(text = if (isEditMode) "Editing pantry" else "Pantry")
+            TipidEyebrow(
+                text = when {
+                    isEditMode -> "Editing pantry"
+                    selectedView == PantryInlineView.HISTORY -> "Purchases"
+                    else -> "Pantry"
+                }
+            )
 
-            Crossfade(targetState = isEditMode, animationSpec = tween(200), label = "pantryTitle") { editing ->
-                Text(
-                    text = if (editing) "Select items" else "What you have",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-            }
+            Text(
+                text = when {
+                    isEditMode -> "Select items"
+                    selectedView == PantryInlineView.HISTORY ->
+                        "Purchase history"
+                    else -> "What you have"
+                },
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
 
             Text(
                 text = summary,
@@ -394,16 +506,146 @@ private fun PantryHeader(
             )
         }
 
-        if (canEdit) {
-            EditModePill(active = isEditMode, onClick = onToggleEdit)
+        if (
+            selectedView == PantryInlineView.PANTRY &&
+            canEdit
+        ) {
+            EditModePill(
+                active = isEditMode,
+                onClick = onToggleEdit
+            )
         }
 
         AnimatedVisibility(
             visible = !isEditMode,
-            enter = fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.7f),
-            exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.7f)
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(120))
         ) {
-            AddCircleButton(onClick = onAdd)
+            PantryMoreButton(
+                selectedView = selectedView,
+                onSelectView = onSelectView,
+                onAdd = onAdd
+            )
+        }
+    }
+}
+
+@Composable
+private fun PantryMoreButton(
+    selectedView: PantryInlineView,
+    onSelectView: (PantryInlineView) -> Unit,
+    onAdd: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.onBackground)
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = "Pantry menu"
+                ) {
+                    expanded = true
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "\u22EE",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.background
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = {
+                expanded = false
+            }
+        ) {
+            DropdownMenuItem(
+                text = {
+                    PantryMenuLabel(
+                        title = "Pantry",
+                        supporting = "Inventory and freshness",
+                        current =
+                            selectedView == PantryInlineView.PANTRY
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onSelectView(PantryInlineView.PANTRY)
+                }
+            )
+
+            DropdownMenuItem(
+                text = {
+                    PantryMenuLabel(
+                        title = "Purchase history",
+                        supporting = "Receipts and imported items",
+                        current =
+                            selectedView == PantryInlineView.HISTORY
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onSelectView(PantryInlineView.HISTORY)
+                }
+            )
+
+            HorizontalDivider()
+
+            DropdownMenuItem(
+                text = {
+                    PantryMenuLabel(
+                        title = "Add ingredient",
+                        supporting = "Record an item manually",
+                        current = false
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onAdd()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PantryMenuLabel(
+    title: String,
+    supporting: String,
+    current: Boolean
+) {
+    Row(
+        modifier = Modifier.widthIn(min = 220.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall
+            )
+            Text(
+                text = supporting,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        if (current) {
+            Text(
+                text = "Current",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
@@ -445,110 +687,19 @@ private fun EditModePill(active: Boolean, onClick: () -> Unit) {
     }
 }
 
-@Composable
-private fun AddCircleButton(onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.9f else 1f,
-        animationSpec = tween(140),
-        label = "pantryAddScale"
-    )
 
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.onBackground)
-            .clickable(
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                role = Role.Button,
-                onClickLabel = "Add ingredient",
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = TipidIcons.Add,
-            contentDescription = "Add ingredient",
-            tint = MaterialTheme.colorScheme.background,
-            modifier = Modifier.size(18.dp)
-        )
-    }
-}
 
 @Composable
-private fun SelectionBar(
-    selectedCount: Int,
-    allSelected: Boolean,
-    allFrozen: Boolean,
-    onToggleAll: () -> Unit,
-    onEdit: () -> Unit,
-    onFreeze: () -> Unit,
-    onDelete: () -> Unit
-) {
+private fun SelectionBar(selectedCount: Int, allSelected: Boolean, allFrozen: Boolean, onToggleAll: () -> Unit, onEdit: () -> Unit, onFreeze: () -> Unit, onDelete: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = colors.inverseSurface,
-        contentColor = colors.inverseOnSurface
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Crossfade(targetState = selectedCount, animationSpec = tween(160), label = "pantrySelectedCount") { count ->
-                        Text(
-                            text = when (count) {
-                                0 -> "Nothing selected"
-                                1 -> "1 selected"
-                                else -> "$count selected"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.inverseOnSurface
-                        )
-                    }
-                    Text(
-                        text = if (selectedCount == 0) "Tap ingredients or a category header" else "Choose an action",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.inverseOnSurface.copy(alpha = 0.7f)
-                    )
-                }
-
-                BarPill(
-                    text = if (allSelected) "Clear" else "Select all",
-                    enabled = true,
-                    onClick = onToggleAll
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                BarPill(text = "Edit", enabled = selectedCount == 1, onClick = onEdit)
-                BarPill(
-                    text = if (allFrozen) "Unfreeze" else "Freeze",
-                    enabled = selectedCount > 0,
-                    onClick = onFreeze
-                )
-                BarPill(
-                    text = if (selectedCount > 1) "Delete $selectedCount" else "Delete",
-                    enabled = selectedCount > 0,
-                    destructive = true,
-                    onClick = onDelete
-                )
+    Surface(Modifier.fillMaxWidth(), shape = CircleShape, color = colors.inverseSurface, contentColor = colors.inverseOnSurface) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (selectedCount == 0) "Select items" else "$selectedCount selected", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 4.dp))
+            BarPill(if (allSelected) "Clear visible" else "Select visible", true, onToggleAll)
+            if (selectedCount == 1) BarPill("Edit", true, onEdit)
+            if (selectedCount > 0) {
+                BarPill(if (allFrozen) "Unfreeze" else "Freeze", true, onFreeze)
+                BarPill("Delete", true, onDelete, destructive = true)
             }
         }
     }
@@ -913,7 +1064,7 @@ private fun PantryCompactRow(
 
     val rowBackground by animateColorAsState(
         targetValue = if (selected) colors.onBackground.copy(alpha = 0.07f) else Color.Transparent,
-        animationSpec = tween(180),
+        animationSpec = tween(140),
         label = "pantryRowBackground"
     )
 
@@ -935,7 +1086,7 @@ private fun PantryCompactRow(
         ) {
             Crossfade(
                 targetState = isEditMode,
-                animationSpec = tween(180),
+                animationSpec = tween(140),
                 label = "pantryRowLeading"
             ) { editing ->
                 if (editing) {
@@ -980,7 +1131,7 @@ private fun PantryCompactRow(
 
             AnimatedVisibility(
                 visible = !isEditMode,
-                enter = fadeIn(tween(160)),
+                enter = fadeIn(tween(120)),
                 exit = fadeOut(tween(120))
             ) {
                 Icon(
@@ -1046,9 +1197,12 @@ private fun SelectionCircle(selected: Boolean) {
 @Composable
 private fun ItemDetailSheet(
     item: PantryItem,
+    provenance: PantryPurchaseProvenanceRow?,
     today: LocalDate,
     onDismiss: () -> Unit,
+    onOpenReceipt: (String) -> Unit,
     onEdit: () -> Unit,
+    onPickPurchaseDate: () -> Unit,
     onRemove: () -> Unit
 ) {
     ModalBottomSheet(
@@ -1070,6 +1224,7 @@ private fun ItemDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -1106,19 +1261,24 @@ private fun ItemDetailSheet(
                 )
 
                 DetailTile(
-                    label = "Expires",
-                    value = item.expiryDate?.let { DiscoverLogic.expiryLabel(today, it) } ?: "No expiry",
-                    supporting = item.expiryDate?.let { PantryLogic.formatDate(it) },
-                    modifier = Modifier.weight(1f)
-                )
-
-                DetailTile(
                     label = "Storage",
                     value = if (item.isFrozen) "Frozen" else "Pantry or fridge",
                     supporting = null,
                     modifier = Modifier.weight(1f)
                 )
             }
+
+            FreshnessCard(
+                item = item,
+                today = today,
+                onAddPurchaseDate = onPickPurchaseDate
+            )
+
+            PurchaseSourceCard(
+                item = item,
+                provenance = provenance,
+                onOpenReceipt = onOpenReceipt
+            )
 
             TipidPrimaryButton(
                 text = "Edit ingredient",
@@ -1130,6 +1290,200 @@ private fun ItemDetailSheet(
                 onClick = onRemove
             )
         }
+    }
+}
+
+@Composable
+private fun PurchaseSourceCard(
+    item: PantryItem,
+    provenance: PantryPurchaseProvenanceRow?,
+    onOpenReceipt: (String) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainer,
+        border = BorderStroke(
+            1.dp,
+            colors.outlineVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TipidEyebrow(text = "Purchase source")
+
+            if (provenance == null) {
+                Text(
+                    text = "Added manually",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurface
+                )
+                Text(
+                    text =
+                        item.purchaseDate?.let { date ->
+                            "Purchase date ${PantryLogic.formatDate(date)}"
+                        } ?: "No receipt is linked to this pantry item.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text =
+                                provenance.storeName
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?: "Receipt purchase",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Text(
+                            text = PantryLogic.formatDate(
+                                LocalDate.ofEpochDay(
+                                    provenance.purchasedAtEpochDay
+                                )
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+
+                    provenance.linePrice?.let { price ->
+                        Text(
+                            text = formatPantryMoney(
+                                provenance.currency,
+                                price
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.onSurface
+                        )
+                    }
+                }
+
+                TextButton(
+                    onClick = {
+                        onOpenReceipt(provenance.purchaseId)
+                    }
+                ) {
+                    Text("From receipt \u203A")
+                }
+            }
+        }
+    }
+}
+
+private fun formatPantryMoney(
+    currency: String,
+    amount: Double
+): String {
+    val number = String.format(
+        java.util.Locale.US,
+        "%,.2f",
+        amount
+    )
+    return if (currency.uppercase(java.util.Locale.US) == "PHP") {
+        "\u20B1$number"
+    } else {
+        "${currency.uppercase(java.util.Locale.US)} $number"
+    }
+}
+
+@Composable
+private fun FreshnessCard(item: PantryItem, today: LocalDate, onAddPurchaseDate: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val state = PantryLogic.freshness(purchaseDate = item.purchaseDate, expiryDate = item.expiryDate, today = today)
+    val days = state.remainingDays
+    val headline = when {
+        days == null -> "No expiry set"
+        days == -1L -> "Expired yesterday"
+        days < 0L -> "Expired ${-days} days ago"
+        days == 0L -> "Expires today"
+        days == 1L -> "1 day left"
+        else -> "$days days left"
+    }
+    val tone = when {
+        days == null -> colors.onSurfaceVariant
+        days <= 0L -> colors.error
+        days <= 3L -> colors.tertiary
+        else -> Color(0xFF78966D)
+    }
+    val bought = item.purchaseDate
+    val expiry = item.expiryDate
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surfaceContainer, border = BorderStroke(1.dp, tone.copy(alpha = 0.35f))) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TipidEyebrow(text = "Freshness")
+            Text(headline, style = MaterialTheme.typography.headlineSmall, color = if (days != null && days <= 0L) colors.error else colors.onSurface)
+            if (days != null && days in 1L..3L) Text("Use soon", style = MaterialTheme.typography.labelLarge, color = colors.tertiary)
+            state.remainingFraction?.let { fraction ->
+                LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape), color = tone, trackColor = colors.surfaceContainerHighest)
+                Text(text = kotlin.math.round(fraction * 100f).toInt().toString() + "% remaining", style = MaterialTheme.typography.labelMedium)
+            }
+            if (bought != null || expiry != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (bought != null) FreshnessMetric("Purchased", PantryLogic.formatDate(bought), Modifier.weight(1f))
+                    if (bought != null && expiry != null) Text("\u2192", color = colors.onSurfaceVariant)
+                    if (expiry != null) FreshnessMetric("Expires", PantryLogic.formatDate(expiry), Modifier.weight(1f))
+                }
+            }
+            if (bought == null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Purchase date not recorded", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = onAddPurchaseDate) { Text("Add date") }
+                }
+            }
+            if (state.ageDays != null || state.shelfLifeDays != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.ageDays?.let { FreshnessMetric("Age", pantryFreshnessDays(it, "Today"), Modifier.weight(1f)) }
+                    state.shelfLifeDays?.let { FreshnessMetric("Shelf life", pantryFreshnessDays(it, "Same day"), Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+private fun pantryFreshnessDays(days: Long, zeroLabel: String): String = when {
+    days < 0L -> "Check dates"
+    days == 0L -> zeroLabel
+    days == 1L -> "1 day"
+    else -> "$days days"
+}
+
+@Composable
+private fun FreshnessMetric(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        TipidEyebrow(text = label)
+
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
