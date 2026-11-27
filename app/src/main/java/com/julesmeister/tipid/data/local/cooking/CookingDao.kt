@@ -51,4 +51,48 @@ interface CookingDao {
     fun observeForMealPlan(
         mealPlanId: String
     ): Flow<List<CookedMealEntity>>
+    @Query(
+        """
+        SELECT *
+        FROM cooked_meals
+        ORDER BY cookedAtEpochMillis DESC
+        """
+    )
+    fun observeCookingHistory():
+        Flow<List<CookedMealEntity>>
+
+    @Query(
+        """
+        SELECT *
+        FROM pantry_consumptions
+        ORDER BY cookedMealId ASC,
+                 ingredientName COLLATE NOCASE ASC
+        """
+    )
+    fun observeAllConsumptions():
+        Flow<List<PantryConsumptionEntity>>
+
+    @Query(
+        """
+        SELECT *
+        FROM pantry_consumptions
+        WHERE pantryItemId = :pantryItemId
+        ORDER BY rowid DESC
+        """
+    )
+    fun observeUsageForPantryItem(
+        pantryItemId: String
+    ): Flow<List<PantryConsumptionEntity>>
+
+    @Query(
+        """
+        SELECT *
+        FROM pantry_consumptions
+        WHERE cookedMealId = :cookedMealId
+        ORDER BY ingredientName COLLATE NOCASE ASC
+        """
+    )
+    fun observeConsumptionsForMeal(
+        cookedMealId: String
+    ): Flow<List<PantryConsumptionEntity>>
 }

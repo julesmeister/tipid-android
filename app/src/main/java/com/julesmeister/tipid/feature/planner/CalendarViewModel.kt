@@ -75,7 +75,7 @@ private data class CalendarPersistentContent(
 @HiltViewModel
 class CalendarViewModel @Inject constructor(
     private val mealPlanRepository: MealPlanRepository,
-    pantryRepository: PantryRepository,
+    private val pantryRepository: PantryRepository,
     private val database: TipidDatabase
 ) : ViewModel() {
 
@@ -225,6 +225,24 @@ class CalendarViewModel @Inject constructor(
             )
         }
     }
+
+    internal fun observeCalendarReadiness(
+        meals: List<CalendarPlannedMeal>,
+        today: LocalDate
+    ): Flow<Map<String, CalendarLiveReadiness>> =
+        pantryRepository.observeAll().map { pantryItems ->
+            buildMap {
+                for (meal in meals) {
+                    val readiness = CalendarLiveReadinessLogic.resolve(
+                        recipeId = meal.recipeId,
+                        plannedServings = meal.servings,
+                        pantryItems = pantryItems,
+                        today = today
+                    )
+                    if (readiness != null) put(meal.id, readiness)
+                }
+            }
+        }
 
     fun openExistingMeal(
         meal: CalendarPlannedMeal

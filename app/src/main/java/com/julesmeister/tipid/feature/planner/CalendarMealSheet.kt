@@ -45,6 +45,7 @@ import com.julesmeister.tipid.ui.components.TipidSecondaryButton
 @Composable
 internal fun CalendarMealSheet(
     editor: CalendarMealEditor,
+    readinessMeal: CalendarPlannedMeal? = null,
     onTitleChange: (String) -> Unit,
     onSlotChange: (CalendarMealSlot) -> Unit,
     onServingsChange: (Int) -> Unit,
@@ -144,6 +145,8 @@ internal fun CalendarMealSheet(
                 )
             }
 
+            CalendarPantryReadiness(readinessMeal)
+
             TipidPrimaryButton(
                 text = if (editor.isEditing) "Save changes" else "Add to calendar",
                 onClick = onSave
@@ -163,5 +166,40 @@ internal fun CalendarMealSheet(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CalendarPantryReadiness(meal: CalendarPlannedMeal?) {
+    if (meal?.recipeId == null) return
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = "Pantry readiness",
+            style = MaterialTheme.typography.titleSmall
+        )
+        val plannedCoverage = meal.pantryCoverageAtPlanning
+        val plannedMissing = meal.missingIngredientCountAtPlanning
+        if (plannedCoverage != null) {
+            Text(
+                text = "At planning: $plannedCoverage% coverage" +
+                    (plannedMissing?.let { " / $it missing" } ?: ""),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        val current = meal.liveReadiness
+        Text(
+            text = if (current == null) {
+                "Now: readiness unavailable"
+            } else {
+                "Now (${meal.servings} saved servings): ${current.coverage}% / ${current.label}"
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (current?.canCookNow == true) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        )
     }
 }

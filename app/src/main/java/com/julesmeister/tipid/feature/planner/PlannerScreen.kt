@@ -55,9 +55,27 @@ private class CalendarScreenActions(
  */
 @Composable
 fun PlannerScreen(
-    viewModel: CalendarViewModel = hiltViewModel()
+    viewModel: CalendarViewModel = hiltViewModel(),
+    historyViewModel:
+        CookingHistoryViewModel =
+        hiltViewModel()
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val calendarState by viewModel.uiState.collectAsStateWithLifecycle()
+    val readinessFlow = remember(viewModel, calendarState.meals, calendarState.today) {
+        viewModel.observeCalendarReadiness(calendarState.meals, calendarState.today)
+    }
+    val readinessByMeal by readinessFlow.collectAsStateWithLifecycle(initialValue = emptyMap())
+    val state = remember(calendarState, readinessByMeal) {
+        calendarState.copy(
+            meals = calendarState.meals.map { meal ->
+                meal.copy(liveReadiness = readinessByMeal[meal.id])
+            }
+        )
+    }
+
+    val historyState by
+        historyViewModel.uiState
+            .collectAsStateWithLifecycle()
     var direction by remember { mutableIntStateOf(1) }
 
     val actions = CalendarScreenActions(
@@ -94,9 +112,21 @@ fun PlannerScreen(
                 .windowInsetsPadding(WindowInsets.statusBars)
         ) {
             if (maxWidth >= 840.dp) {
-                TabletCalendar(state = state, direction = direction, actions = actions)
+                TabletCalendar(
+                    state = state,
+                    history =
+                        historyState.meals,
+                    direction = direction,
+                    actions = actions
+                )
             } else {
-                PhoneCalendar(state = state, direction = direction, actions = actions)
+                PhoneCalendar(
+                    state = state,
+                    history =
+                        historyState.meals,
+                    direction = direction,
+                    actions = actions
+                )
             }
         }
     }
@@ -111,6 +141,7 @@ fun PlannerScreen(
 
         CalendarMealSheet(
             editor = editor,
+            readinessMeal = state.meals.firstOrNull { it.id == editor.mealId },
             onTitleChange = viewModel::updateEditorTitle,
             onSlotChange = viewModel::updateEditorSlot,
             onServingsChange = viewModel::updateEditorServings,
@@ -148,6 +179,8 @@ fun PlannerScreen(
 @Composable
 private fun PhoneCalendar(
     state: CalendarUiState,
+    history:
+        List<CookingHistoryMeal>,
     direction: Int,
     actions: CalendarScreenActions
 ) {
@@ -246,6 +279,10 @@ private fun PhoneCalendar(
                         today = state.today,
                         onPlan = actions.onPlan
                     )
+
+                    CookingHistorySection(
+                        meals = history
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(24.dp))
@@ -256,6 +293,8 @@ private fun PhoneCalendar(
 @Composable
 private fun TabletCalendar(
     state: CalendarUiState,
+    history:
+        List<CookingHistoryMeal>,
     direction: Int,
     actions: CalendarScreenActions
 ) {
@@ -314,6 +353,15 @@ private fun TabletCalendar(
                 today = state.today,
                 onPlan = actions.onPlan,
                 modifier = Modifier.calendarEntrance("tablet-use-soon", 3)
+            )
+
+            CookingHistorySection(
+                meals = history,
+                modifier =
+                    Modifier.calendarEntrance(
+                        "tablet-cooking-history",
+                        4
+                    )
             )
             Spacer(modifier = Modifier.height(24.dp))
         }
