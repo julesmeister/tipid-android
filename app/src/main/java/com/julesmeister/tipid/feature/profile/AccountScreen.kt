@@ -119,6 +119,9 @@ fun AccountScreen(
         }
         if (profile != null) {
             item {
+                ProfileKitchenCard()
+            }
+            item {
                 HouseholdEntryCard(onOpen = { showHousehold = true })
             }
 
