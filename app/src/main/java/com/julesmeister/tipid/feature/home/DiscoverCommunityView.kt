@@ -67,6 +67,13 @@ import java.util.Locale
  * person, household, transaction, store observation, review, or backend result.
  * Replace CommunityDemoData with GraphQL-backed data later.
  */
+private data class KitchenRating(
+    val name: String,
+    val stars: Int,
+    val review: String?,
+    val at: Long
+)
+
 private enum class CommunityTab(
     val label: String,
     val accent: Color
@@ -636,13 +643,32 @@ private fun MealsGallery(
     onQuick: (String) -> Unit,
     favorites: Set<String>
 ) {
+      var onlyFavorites by rememberSaveable { mutableStateOf(false) }
+      val shown = if (onlyFavorites) {
+          CommunityDemoData.meals.filter { ("community:" + it.id) in favorites }
+      } else {
+          CommunityDemoData.meals
+      }
+      val favoriteCount = CommunityDemoData.meals.count { ("community:" + it.id) in favorites }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GalleryHeading(
             eyebrow = "Shared meals",
             title = "Popular in demo kitchens",
             supporting = "Tap a meal to open its recipe and household feedback."
         )
-        CommunityDemoData.meals.chunked(2).forEach { rowMeals ->
+        CommunityPill(
+              text = (if (onlyFavorites) "Showing favorites" else "Favorites") +
+                  " (" + favoriteCount + ")",
+              dark = false,
+              onClick = { onlyFavorites = !onlyFavorites }
+          )
+          if (shown.isEmpty()) {
+              TipidListEmpty(
+                  title = "No favorite meals yet",
+                  message = "Long-press a meal and tap the heart to save it here."
+              )
+          }
+          shown.chunked(2).forEach { rowMeals ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1243,7 +1269,17 @@ private fun BudgetRangeCard(
 private fun MyKitchenRatings() {
     val model: MealRatingViewModel =
         androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
-    val mine by model.ratings.collectAsState()
+    val cooked by model.ratings.collectAsState()
+      val reactionModel: MealReactionViewModel =
+          androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
+      val quick by reactionModel.reactions.collectAsState()
+      val favorites = quick.values.filter { it.favorite }
+          .sortedByDescending { it.updatedAtEpochMillis }
+      val mine = (
+          cooked.map { KitchenRating(it.recipeName, it.stars, it.review, it.updatedAtEpochMillis) } +
+              quick.values.filter { it.stars in 1..5 }
+                  .map { KitchenRating(it.title, it.stars, it.review, it.updatedAtEpochMillis) }
+          ).sortedByDescending { it.at }
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1257,7 +1293,7 @@ private fun MyKitchenRatings() {
             TipidEyebrow(text = "Your kitchen")
             if (mine.isEmpty()) {
                 Text(
-                    text = "Rate a cooked meal in Cooking History and it appears here.",
+                    text = "Rate a cooked meal, or long-press any meal, and it appears here.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant
                 )
@@ -1276,7 +1312,7 @@ private fun MyKitchenRatings() {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = item.recipeName,
+                                text = item.name,
                                 style = MaterialTheme.typography.titleSmall,
                                 modifier = Modifier.weight(1f)
                             )
@@ -1293,6 +1329,15 @@ private fun MyKitchenRatings() {
                     }
                 }
             }
+              if (favorites.isNotEmpty()) {
+                  TipidEyebrow(text = "Favorites (" + favorites.size + ")")
+                  favorites.take(8).forEach { fav ->
+                      Text(
+                          text = "\u2665 " + fav.title,
+                          style = MaterialTheme.typography.bodyMedium
+                      )
+                  }
+              }
             Text(
                 text = "Stored on this device. Nothing is shared until live community sharing arrives.",
                 style = MaterialTheme.typography.bodySmall,

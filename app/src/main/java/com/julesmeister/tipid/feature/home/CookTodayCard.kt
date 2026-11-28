@@ -177,6 +177,16 @@ private fun CookTodayMenu(meals: List<MealPlan>) {
     val reactionModel: MealReactionViewModel = hiltViewModel()
     val reactions by reactionModel.reactions.collectAsStateWithLifecycle()
     var quickMeal by remember { mutableStateOf<MealPlan?>(null) }
+      var openRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
+      val openRecipe = openRecipeId
+      if (openRecipe != null) {
+          DiscoverPantryRecipesView(
+              onDashboard = { openRecipeId = null },
+              initialRecipeId = openRecipe,
+              onCloseRecipe = { openRecipeId = null }
+          )
+          return
+      }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         val active = quickMeal
@@ -225,7 +235,8 @@ private fun CookTodayMenu(meals: List<MealPlan>) {
                                 meal = meal,
                                 showDivider = index < rows.lastIndex,
                                 favorite = reactions[cookTodayKey(meal)]?.favorite == true,
-                                onLongPress = { quickMeal = meal }
+                                onLongPress = { quickMeal = meal },
+                                  onOpenRecipe = { openRecipeId = it }
                             )
                     }
                 }
@@ -239,7 +250,8 @@ private fun CookTodayMealRow(
     meal: MealPlan,
     showDivider: Boolean,
     favorite: Boolean,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+      onOpenRecipe: (String) -> Unit
 ) {
     val hasRecipe = meal.recipeId != null
     val servings = if (meal.servings == 1) "1 serving" else "${meal.servings} servings"
@@ -251,7 +263,7 @@ private fun CookTodayMealRow(
         supporting = if (note.isNotEmpty()) {
             note
         } else if (hasRecipe) {
-            "Recipe linked from Calendar"
+            "Tap to open the recipe"
         } else {
             "No recipe linked to this meal"
         },
@@ -261,7 +273,8 @@ private fun CookTodayMealRow(
         },
         density = TipidListDensity.Comfortable,
         showDivider = showDivider,
-          onLongClick = onLongPress
+          onClick = { val id = meal.recipeId; if (id != null) onOpenRecipe(id) },
+            onLongClick = onLongPress
     )
 }
 

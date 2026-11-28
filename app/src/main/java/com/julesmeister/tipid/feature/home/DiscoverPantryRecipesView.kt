@@ -73,7 +73,9 @@ private val RecipeAlmost = Color(0xFFB89B61)
 internal fun DiscoverPantryRecipesView(
     onDashboard: () -> Unit,
     viewModel: PantryRecipesViewModel = hiltViewModel(),
-    calendarViewModel: CalendarViewModel = hiltViewModel()
+    calendarViewModel: CalendarViewModel = hiltViewModel(),
+      initialRecipeId: String? = null,
+      onCloseRecipe: (() -> Unit)? = null
 ) {
     val uiState by
         viewModel.uiState.collectAsStateWithLifecycle()
@@ -97,7 +99,7 @@ internal fun DiscoverPantryRecipesView(
     }
 
     var selectedRecipeId by rememberSaveable {
-        mutableStateOf<String?>(null)
+        mutableStateOf<String?>(initialRecipeId)
     }
 
     val allMatches =
@@ -113,6 +115,7 @@ internal fun DiscoverPantryRecipesView(
     }
 
     BackHandler(enabled = selected != null) {
+          onCloseRecipe?.invoke()
         selectedRecipeId = null
     }
 
@@ -128,13 +131,13 @@ internal fun DiscoverPantryRecipesView(
         verticalArrangement =
             Arrangement.spacedBy(16.dp)
     ) {
-        RecipeHero(
+        if (initialRecipeId == null) RecipeHero(
             pantryItemCount = uiState.pantryItemCount,
             recommendationCount = allMatches.size,
             onDashboard = onDashboard
         )
 
-        TypedCatalogNotice(
+        if (initialRecipeId == null) TypedCatalogNotice(
             priceObservationCount =
                 uiState.priceObservationCount
         )
@@ -196,6 +199,7 @@ internal fun DiscoverPantryRecipesView(
                     onDismissMealPlanMessage =
                         viewModel::clearMealPlanMessage,
                     onBack = {
+                          onCloseRecipe?.invoke()
                         selectedRecipeId = null
                     }
                 )
