@@ -1273,7 +1273,15 @@ private fun MyKitchenRatings() {
       val reactionModel: MealReactionViewModel =
           androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
       val quick by reactionModel.reactions.collectAsState()
-      val favorites = quick.values.filter { it.favorite }
+      val recipeFavModel: RecipeFavoritesViewModel =
+          androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
+      val recipeFavorites by recipeFavModel.favoriteRecipes.collectAsState()
+      val favorites = (quick.values.filter { it.favorite && !it.mealKey.startsWith("recipe:") } +
+          recipeFavorites.map {
+              com.julesmeister.tipid.data.local.cooking.MealReactionEntity(
+                  "recipe:" + it.id, it.name, true, 0, null, 0L
+              )
+          })
           .sortedByDescending { it.updatedAtEpochMillis }
       val mine = (
           cooked.map { KitchenRating(it.recipeName, it.stars, it.review, it.updatedAtEpochMillis) } +

@@ -2,6 +2,8 @@ package com.julesmeister.tipid.feature.home
 import com.julesmeister.tipid.ui.icons.TipidIcons
 import androidx.compose.material3.Icon
 import com.julesmeister.tipid.feature.planner.CookMealSheet
+import com.julesmeister.tipid.feature.planner.MealRatingSheet
+import com.julesmeister.tipid.feature.planner.MealRatingViewModel
 import com.julesmeister.tipid.feature.planner.CalendarViewModel
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.LaunchedEffect
@@ -89,7 +91,27 @@ internal fun DiscoverPantryRecipesView(
             calendarViewModel.consumeCookingMessage()
         }
     }
-    cookState.cookingEditor?.let { cooking ->
+    val ratingModel: MealRatingViewModel = hiltViewModel()
+      cookState.ratingPrompt?.let { prompt ->
+          MealRatingSheet(
+              mealName = prompt.recipeName,
+              initialStars = 0,
+              initialReview = "",
+              onSave = { stars, review ->
+                  ratingModel.save(
+                      prompt.cookedMealId,
+                      prompt.recipeId,
+                      prompt.recipeName,
+                      stars,
+                      review
+                  )
+                  calendarViewModel.dismissRatingPrompt()
+              },
+              onClear = null,
+              onDismiss = calendarViewModel::dismissRatingPrompt
+          )
+      }
+      cookState.cookingEditor?.let { cooking ->
         CookMealSheet(
             editor = cooking,
             onQuantityChange = calendarViewModel::updateCookingQuantity,

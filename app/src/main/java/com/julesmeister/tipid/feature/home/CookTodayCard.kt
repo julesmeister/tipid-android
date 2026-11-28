@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.julesmeister.tipid.feature.planner.MealQuickActions
 import com.julesmeister.tipid.feature.planner.MealReactionViewModel
+import com.julesmeister.tipid.data.local.cooking.MealReactionEntity
 import com.julesmeister.tipid.domain.model.MealPlan
 import com.julesmeister.tipid.domain.model.MealSlot
 import com.julesmeister.tipid.ui.components.TipidArtwork
@@ -176,6 +177,8 @@ private fun CookTodayMenu(meals: List<MealPlan>) {
     val withRecipe = meals.count { it.recipeId != null }
     val reactionModel: MealReactionViewModel = hiltViewModel()
     val reactions by reactionModel.reactions.collectAsStateWithLifecycle()
+      val recipeFavorites: RecipeFavoritesViewModel = hiltViewModel()
+      val savedRecipeIds by recipeFavorites.favoriteIds.collectAsStateWithLifecycle()
     var quickMeal by remember { mutableStateOf<MealPlan?>(null) }
       var openRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
       val openRecipe = openRecipeId
@@ -196,8 +199,15 @@ private fun CookTodayMenu(meals: List<MealPlan>) {
                 title = active.title,
                 subtitle = active.servings.toString() + " servings",
                 seed = active.title.hashCode(),
-                reaction = reactions[quickKey],
-                onToggleFavorite = { reactionModel.toggleFavorite(quickKey, active.title) },
+                reaction = cookTodayReaction(active, reactions[quickKey], savedRecipeIds),
+                onToggleFavorite = {
+                      val linked = active.recipeId
+                      if (linked != null) {
+                          recipeFavorites.toggle(linked)
+                      } else {
+                          reactionModel.toggleFavorite(quickKey, active.title)
+                      }
+                  },
                 onRate = { stars, review ->
                     reactionModel.rate(quickKey, active.title, stars, review)
                     quickMeal = null
@@ -234,7 +244,7 @@ private fun CookTodayMenu(meals: List<MealPlan>) {
                         CookTodayMealRow(
                                 meal = meal,
                                 showDivider = index < rows.lastIndex,
-                                favorite = reactions[cookTodayKey(meal)]?.favorite == true,
+                                favorite = cookTodayReaction(meal, reactions[cookTodayKey(meal)], savedRecipeIds).favorite,
                                 onLongPress = { quickMeal = meal },
                                   onOpenRecipe = { openRecipeId = it }
                             )
@@ -288,3 +298,14 @@ private fun MealSlot.cookTodayLabel(): String = when (this) {
 private fun cookTodayKey(meal: MealPlan): String =
     if (meal.recipeId != null) "recipe:" + meal.recipeId.toString()
     else "plan:" + meal.id.toString()
+
+private fun cookTodayReaction(
+    meal: MealPlan,
+    stored: MealReactionEntity?,
+    savedRecipeIds: Set<String>
+): MealReactionEntity {
+    val linked = meal.recipeId
+    val favorite = if (linked != null) linked in savedRecipeIds else stored?.favorite == true
+    return stored?.copy(favorite = favorite)
+        ?: MealReactionEntity(cookTodayKey(meal), meal.title, favorite, 0, null, 0L)
+}
