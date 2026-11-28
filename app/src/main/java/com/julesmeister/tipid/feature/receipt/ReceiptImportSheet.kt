@@ -1,4 +1,11 @@
 package com.julesmeister.tipid.feature.receipt
+import com.julesmeister.tipid.ui.components.TipidSwitch
+import com.julesmeister.tipid.ui.components.TipidSummaryStrip
+import com.julesmeister.tipid.ui.components.TipidListTone
+import com.julesmeister.tipid.ui.components.TipidListBadge
+import java.math.BigDecimal
+import androidx.compose.ui.draw.rotate
+import androidx.compose.animation.core.animateFloatAsState
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -123,7 +130,7 @@ fun ReceiptImportSheet(
                 )
 
                 when (step) {
-                    ReceiptImportStep.CHOOSE -> ChooseStep(onPaste = viewModel::choosePaste, onCamera = onCamera)
+                    ReceiptImportStep.CHOOSE -> ChooseStep(onPaste = viewModel::choosePaste, onCamera = onCamera, onManual = viewModel::chooseManual)
                     ReceiptImportStep.PASTE -> PasteStep(state = state, viewModel = viewModel)
                     ReceiptImportStep.REVIEW -> ReviewStep(
                         state = state,
@@ -214,7 +221,7 @@ private fun StepDots(current: Int, total: Int) {
 }
 
 @Composable
-private fun ChooseStep(onPaste: () -> Unit, onCamera: (() -> Unit)? = null) {
+private fun ChooseStep(onPaste: () -> Unit, onCamera: (() -> Unit)? = null, onManual: (() -> Unit)? = null) {
     Text(
         text = "Choose how Tipid should read your receipt. Nothing reaches your pantry until you review it.",
         style = MaterialTheme.typography.bodyMedium,
@@ -235,6 +242,14 @@ private fun ChooseStep(onPaste: () -> Unit, onCamera: (() -> Unit)? = null) {
         subtitle = "Let any AI app read the photo, or type it yourself",
         enabled = true,
         onClick = onPaste
+    )
+
+    OptionCard(
+        icon = TipidIcons.Pantry,
+        title = "Enter manually",
+        subtitle = "Type the store, items, and prices yourself",
+        enabled = onManual != null,
+        onClick = { onManual?.invoke() }
     )
 }
 
@@ -542,10 +557,15 @@ private fun ReviewStep(
     val colors = MaterialTheme.colorScheme
     val today = LocalDate.now()
     val purchaseDate = state.purchaseDate ?: draft.date ?: today
-    val dateFormat = remember {
-        DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
-    }
+    val dateFormat = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US) }
     val enabled = !state.isSaving && state.importedCount == null
+    val pricedSum = state.items.mapNotNull { it.price }.fold(BigDecimal.ZERO) { sum, value -> sum + value }
+    val pantryCount = state.items.count { it.includeInPantry }
+    val missingPrices = state.items.count { it.price == null }
+    var storeText by remember(state.isManual, state.rawText) { mutableStateOf(draft.store.orEmpty()) }
+    var totalText by remember(state.isManual, state.rawText) {
+        mutableStateOf(draft.declaredTotal?.toPlainString().orEmpty())
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -556,59 +576,40 @@ private fun ReviewStep(
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = draft.store ?: "Your purchase",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Text(
-                        text =
-                            if (state.items.size == 1) {
-                                "1 pantry item"
-                            } else {
-                                "${state.items.size} pantry items"
-                            },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant
-                    )
-                }
-
-                draft.declaredTotal?.let { total ->
-                    Column(horizontalAlignment = Alignment.End) {
-                        TipidEyebrow(text = "Total")
-                        Text(
-                            text = ReceiptTextFormat.formatMoney(
-                                draft.currency,
-                                total
-                            ),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.onSurface
-                        )
-                    }
-                }
+                SoftInput(
+                    value = storeText,
+                    onValueChange = {
+                        storeText = it
+                        viewModel.updateStore(it)
+                    },
+                    label = "Store",
+                    enabled = enabled,
+                    modifier = Modifier.weight(1f)
+                )
+                SoftInput(
+                    value = totalText,
+                    onValueChange = {
+                        totalText = it
+                        viewModel.updateTotal(it)
+                    },
+                    label = "Receipt total",
+                    enabled = enabled,
+                    keyboardType = KeyboardType.Decimal,
+                    modifier = Modifier.width(118.dp)
+                )
             }
 
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.medium)
-                    .clickable(
-                        enabled = enabled,
-                        role = Role.Button,
-                        onClick = onEditPurchaseDate
-                    ),
+                    .clickable(enabled = enabled, role = Role.Button, onClick = onEditPurchaseDate),
                 shape = MaterialTheme.shapes.medium,
                 color = colors.surfaceContainer
             ) {
@@ -627,30 +628,48 @@ private fun ReviewStep(
                             color = colors.onSurface
                         )
                         Text(
-                            text =
-                                if (draft.date != null) {
-                                    "From receipt · applies to every imported item"
-                                } else {
-                                    "Not found on receipt · defaults to today"
-                                },
+                            text = when {
+                                state.isManual -> "Applies to every item on this purchase"
+                                draft.date != null -> "From receipt \u00B7 applies to every item"
+                                else -> "Not found on receipt \u00B7 defaults to today"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant
                         )
                     }
-
                     Text(
                         text = "Change",
                         style = MaterialTheme.typography.labelLarge,
-                        color =
-                            if (enabled) {
-                                colors.onSurface
-                            } else {
-                                colors.onSurfaceVariant
-                            }
+                        color = if (enabled) colors.onSurface else colors.onSurfaceVariant
                     )
                 }
             }
         }
+    }
+
+    TipidSummaryStrip(
+        metrics = listOf(
+            state.items.size.toString() to if (state.items.size == 1) "item" else "items",
+            pantryCount.toString() to "to pantry",
+            ReceiptTextFormat.formatMoney(draft.currency, pricedSum) to "priced"
+        )
+    )
+
+    val declared = draft.declaredTotal
+    if (declared != null && missingPrices == 0 && state.items.isNotEmpty() &&
+        (pricedSum - declared).abs() > BigDecimal("0.01")
+    ) {
+        Text(
+            text = "Items add up to ${ReceiptTextFormat.formatMoney(draft.currency, pricedSum)}, " +
+                "but the receipt total is ${ReceiptTextFormat.formatMoney(draft.currency, declared)}.",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onTertiaryContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.medium)
+                .background(colors.tertiaryContainer)
+                .padding(12.dp)
+        )
     }
 
     state.warnings.forEach { warning ->
@@ -664,6 +683,17 @@ private fun ReviewStep(
                 .background(colors.tertiaryContainer)
                 .padding(12.dp)
         )
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TipidEyebrow(text = "Items", modifier = Modifier.weight(1f))
+        if (missingPrices > 0) {
+            TipidListBadge(text = "$missingPrices without price", tone = TipidListTone.Warning)
+        }
     }
 
     Column(
@@ -683,32 +713,33 @@ private fun ReviewStep(
         }
     }
 
+    OutlinedButton(
+        onClick = viewModel::addItem,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text("+ Add another item")
+    }
+
     Text(
-        text =
-            "Tipid uses the receipt purchase date and the AI-estimated shelf life " +
-                "you review below. Estimated expiry is purchase date plus shelf life.",
+        text = "Switch an item off to keep it on the purchase record without adding it to Pantry. " +
+            "Estimated expiry is the purchase date plus the shelf life you choose.",
         style = MaterialTheme.typography.bodySmall,
         color = colors.onSurfaceVariant
     )
 
     state.saveError?.let { message ->
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.error
-        )
+        Text(text = message, style = MaterialTheme.typography.bodySmall, color = colors.error)
     }
 
     TipidPrimaryButton(
-        text =
-            when {
-                state.isSaving -> "Adding..."
-                state.items.size == 1 -> "Add 1 item to pantry"
-                else -> "Add ${state.items.size} items to pantry"
-            },
-        onClick = {
-            viewModel.confirm(today)
+        text = when {
+            state.isSaving -> "Saving..."
+            pantryCount == 0 -> "Confirm purchase"
+            pantryCount == 1 -> "Confirm purchase \u00B7 1 to pantry"
+            else -> "Confirm purchase \u00B7 $pantryCount to pantry"
         },
+        onClick = { viewModel.confirm(today) },
         enabled = enabled && state.items.isNotEmpty()
     )
 }
@@ -722,7 +753,16 @@ private fun ReviewItemCard(
     viewModel: ReceiptImportViewModel
 ) {
     val colors = MaterialTheme.colorScheme
+    var expanded by rememberSaveable(item.key) { mutableStateOf(item.name.isBlank()) }
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) -90f else 90f,
+        animationSpec = tween(200),
+        label = "reviewItemChevron"
+    )
+    var priceText by remember(item.key) { mutableStateOf(item.price?.toPlainString().orEmpty()) }
     val expiryDate = item.expiresInDays?.let(purchaseDate::plusDays)
+    val missingCategory = item.category == ReceiptTextParser.fallbackCategory()
+    val unitLabel = item.unit.name.lowercase(Locale.US).replace('_', ' ')
     val expiryOptions = listOf(
         null to "No expiry",
         3L to "3 days",
@@ -734,197 +774,188 @@ private fun ReviewItemCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        color = colors.surface,
+        color = if (item.includeInPantry) colors.surface else colors.surfaceContainer,
         border = BorderStroke(1.dp, colors.outlineVariant),
         shadowElevation = 0.dp
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        Column(modifier = Modifier.animateContentSize(tween(200))) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SoftInput(
-                    value = item.name,
-                    onValueChange = {
-                        viewModel.updateName(item.key, it)
-                    },
-                    label = "Ingredient",
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f)
-                )
-
-                SoftInput(
-                    value = item.quantityText,
-                    onValueChange = {
-                        viewModel.updateQuantity(item.key, it)
-                    },
-                    label = "Qty",
-                    enabled = enabled,
-                    keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier.width(76.dp)
-                )
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ChoicePill(
-                    selected = item.unit,
-                    values = PantryUnit.entries,
-                    label = {
-                        it.name.lowercase(Locale.US).replace('_', ' ')
-                    },
-                    enabled = enabled,
-                    onSelect = {
-                        viewModel.setUnit(item.key, it)
-                    }
-                )
-
-                ChoicePill(
-                    selected = item.category,
-                    values = PantryCategory.entries,
-                    label = { it.displayName },
-                    enabled = enabled,
-                    onSelect = {
-                        viewModel.setCategory(item.key, it)
-                    }
-                )
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                item.price?.let { price ->
-                    Text(
-                        text = ReceiptTextFormat.formatMoney(
-                            currency,
-                            price
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.onSurfaceVariant
-                    )
-                }
-            }
-
-            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(colors.surfaceContainer)
-                    .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        TipidEyebrow(
-                            text =
-                                if (item.expiresInDays != null) {
-                                    "AI estimate"
-                                } else {
-                                    "Freshness"
-                                }
-                        )
-
-                        Text(
-                            text =
-                                expiryDate?.let { date ->
-                                    "Estimated expiry ${PantryLogic.formatDate(date)}"
-                                } ?: "No estimate available",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.onSurface
-                        )
-
-                        Text(
-                            text =
-                                item.expiresInDays?.let { days ->
-                                    when (days) {
-                                        0L -> "Expires on purchase date"
-                                        1L -> "1-day shelf life"
-                                        else -> "$days-day shelf life"
-                                    }
-                                } ?: "AI could not estimate this item reliably",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant
-                        )
-                    }
-
-                    Text(
-                        text =
-                            item.expiresInDays?.let { days ->
-                                if (days == 1L) {
-                                    "1 day"
-                                } else {
-                                    "$days days"
-                                }
-                            } ?: "No expiry",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.onSurface
-                    )
-                }
-
-                Row(
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .weight(1f)
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(role = Role.Button) { expanded = !expanded },
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    expiryOptions.forEach { option ->
-                        val days = option.first
-                        val label = option.second
-
-                        Pill(
-                            text = label,
-                            enabled = enabled,
-                            emphasized = item.expiresInDays == days,
-                            onClick = {
-                                viewModel.updateExpiry(
-                                    key = item.key,
-                                    expiresInDays = days
-                                )
-                            }
-                        )
+                    Text(
+                        text = item.name.ifBlank { "New item" },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (item.name.isBlank()) colors.onSurfaceVariant else colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${item.quantityText.ifBlank { "?" }} $unitLabel \u00B7 ${item.category.displayName}" +
+                            (item.price?.let { " \u00B7 " + ReceiptTextFormat.formatMoney(currency, it) } ?: ""),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (item.name.isBlank() || item.price == null || missingCategory || !item.includeInPantry) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (item.name.isBlank()) TipidListBadge(text = "Needs name", tone = TipidListTone.Critical)
+                            if (item.price == null) TipidListBadge(text = "No price", tone = TipidListTone.Warning)
+                            if (missingCategory) TipidListBadge(text = "Check category", tone = TipidListTone.Warning)
+                            if (!item.includeInPantry) TipidListBadge(text = "Purchase only")
+                        }
                     }
                 }
+
+                TipidSwitch(
+                    checked = item.includeInPantry,
+                    onCheckedChange = { viewModel.setIncludeInPantry(item.key, it) },
+                    enabled = enabled,
+                    tone = TipidListTone.Positive
+                )
+
+                Icon(
+                    imageVector = TipidIcons.ChevronRight,
+                    contentDescription = if (expanded) "Collapse item" else "Edit item",
+                    tint = colors.outline,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button) { expanded = !expanded }
+                        .padding(6.dp)
+                        .rotate(rotation)
+                )
             }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text =
-                        "Purchased ${PantryLogic.formatDate(purchaseDate)}" +
-                            if (expiryDate != null) {
-                                " · estimated expiry ${PantryLogic.formatDate(expiryDate)}"
-                            } else {
-                                ""
-                            },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
-                )
+            if (expanded) {
+                Column(
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SoftInput(
+                        value = item.name,
+                        onValueChange = { viewModel.updateName(item.key, it) },
+                        label = "Item",
+                        enabled = enabled,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                Text(
-                    text = "Remove",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.error,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SoftInput(
+                            value = item.quantityText,
+                            onValueChange = { viewModel.updateQuantity(item.key, it) },
+                            label = "Quantity",
                             enabled = enabled,
-                            role = Role.Button
-                        ) {
-                            viewModel.removeItem(item.key)
-                        }
-                        .padding(
-                            horizontal = 8.dp,
-                            vertical = 6.dp
+                            keyboardType = KeyboardType.Decimal,
+                            modifier = Modifier.weight(1f)
                         )
-                )
+                        SoftInput(
+                            value = priceText,
+                            onValueChange = {
+                                priceText = it
+                                viewModel.updatePrice(item.key, it)
+                            },
+                            label = "Line price",
+                            enabled = enabled,
+                            keyboardType = KeyboardType.Decimal,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ChoicePill(
+                            selected = item.unit,
+                            values = PantryUnit.entries,
+                            label = { it.name.lowercase(Locale.US).replace('_', ' ') },
+                            enabled = enabled,
+                            onSelect = { viewModel.setUnit(item.key, it) }
+                        )
+                        ChoicePill(
+                            selected = item.category,
+                            values = PantryCategory.entries,
+                            label = { it.displayName },
+                            enabled = enabled,
+                            onSelect = { viewModel.setCategory(item.key, it) }
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(colors.surfaceContainer)
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                TipidEyebrow(text = "Freshness")
+                                Text(
+                                    text = expiryDate?.let { "Estimated expiry ${PantryLogic.formatDate(it)}" }
+                                        ?: "No expiry set",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.onSurface
+                                )
+                            }
+                            Text(
+                                text = item.expiresInDays?.let { if (it == 1L) "1 day" else "$it days" } ?: "None",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.onSurface
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            expiryOptions.forEach { option ->
+                                Pill(
+                                    text = option.second,
+                                    enabled = enabled,
+                                    emphasized = item.expiresInDays == option.first,
+                                    onClick = { viewModel.updateExpiry(key = item.key, expiresInDays = option.first) }
+                                )
+                            }
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = if (item.includeInPantry) "Will be added to Pantry" else "Kept on the purchase only",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "Remove",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.error,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(enabled = enabled, role = Role.Button) { viewModel.removeItem(item.key) }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                    }
+                }
             }
         }
     }
 }
-
 @Composable
 private fun SoftInput(
     value: String,

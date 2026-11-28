@@ -1,4 +1,5 @@
 package com.julesmeister.tipid.feature.planner
+import com.julesmeister.tipid.ui.components.TipidContextHeader
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -78,41 +79,22 @@ internal fun CalendarHeader(
     onNext: () -> Unit,
     onToday: () -> Unit,
     modifier: Modifier = Modifier,
-    titleStyle: TextStyle = MaterialTheme.typography.headlineLarge
+    titleStyle: TextStyle? = null
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            TipidEyebrow(text = "Calendar")
-            AnimatedContent(
-                targetState = rangeTitle,
-                transitionSpec = { calendarSlide(direction) },
-                label = "calendarRangeTitle"
-            ) { title ->
-                Text(
-                    text = title,
-                    style = titleStyle,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        AnimatedVisibility(
-            visible = showToday,
-            enter = fadeIn(tween(CalendarMotion.STANDARD)) + scaleIn(tween(CalendarMotion.STANDARD), initialScale = 0.85f),
-            exit = fadeOut(tween(CalendarMotion.QUICK)) + scaleOut(tween(CalendarMotion.QUICK), targetScale = 0.85f)
-        ) {
-            CalendarInkPill(text = "Today", onClick = onToday)
-        }
-        CalendarRoundButton(rotation = 180f, description = "Previous", onClick = onPrevious)
-        CalendarRoundButton(rotation = 0f, description = "Next", onClick = onNext)
-    }
+    TipidContextHeader(
+        title = rangeTitle,
+        eyebrow = "Calendar",
+        onPrevious = onPrevious,
+        onNext = onNext,
+        direction = direction,
+        showReset = showToday,
+        resetLabel = "Today",
+        onReset = onToday,
+        titleStyleOverride = titleStyle,
+        titleTransition = { calendarSlide(direction) },
+        modifier = modifier
+    )
 }
-
 @Composable
 internal fun CalendarRoundButton(rotation: Float, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interaction = remember { MutableInteractionSource() }

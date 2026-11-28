@@ -1,4 +1,6 @@
 package com.julesmeister.tipid.feature.home
+import com.julesmeister.tipid.ui.components.TipidHeaderSize
+import com.julesmeister.tipid.ui.components.TipidScreenHeader
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -259,34 +261,16 @@ private fun CompactHeader(
     greeting: String,
     onExploreClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(TipidThemeTokens.spacing.small),
-        verticalAlignment = Alignment.Top
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            TipidEyebrow(text = dateLine)
-
-            Text(
-                text = greeting,
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-
-            Text(
-                text = "Make the most of what you have.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        DiscoverExploreButton(onClick = onExploreClick)
-    }
+    TipidScreenHeader(
+        modifier = Modifier.padding(top = 4.dp),
+        eyebrow = dateLine,
+        title = greeting,
+        supporting = "Make the most of what you have.",
+        size = TipidHeaderSize.Large,
+        stackActionsWhenCompact = false,
+        actions = { DiscoverExploreButton(onClick = onExploreClick) }
+    )
 }
-
 /**
  * One card replaces the tall hero plus the separate stats strip.
  * The artwork band collapses smoothly while searching.

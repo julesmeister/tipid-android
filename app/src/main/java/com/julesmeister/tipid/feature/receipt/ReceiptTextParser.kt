@@ -39,7 +39,8 @@ data class ReceiptReviewItem(
     val unit: PantryUnit,
     val category: PantryCategory,
     val price: BigDecimal?,
-    val expiresInDays: Long?
+    val expiresInDays: Long?,
+    val includeInPantry: Boolean = true
 )
 
 object ReceiptTextFormat {

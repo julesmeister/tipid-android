@@ -1,4 +1,5 @@
 package com.julesmeister.tipid.feature.profile
+import com.julesmeister.tipid.ui.components.TipidProfileHeader
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -80,43 +81,53 @@ fun AccountScreen(
         return
     }
 
+    var showPreferences by rememberSaveable(profile?.id) { mutableStateOf(false) }
+    val preferencesVisible = profile != null && showPreferences
+    BackHandler(enabled = preferencesVisible) { showPreferences = false }
+
+    if (preferencesVisible) {
+        PreferencesScreen(onBack = { showPreferences = false })
+        return
+    }
+
+    var showNotifications by rememberSaveable(profile?.id) { mutableStateOf(false) }
+    val notificationsVisible = profile != null && showNotifications
+    BackHandler(enabled = notificationsVisible) { showNotifications = false }
+
+    if (notificationsVisible) {
+        NotificationCenterScreen(
+            onBack = { showNotifications = false },
+            onOpenPreferences = {
+                showNotifications = false
+                showPreferences = true
+            }
+        )
+        return
+    }
     TipidScreen {
         item {
-            TipidPageHeader(
-                eyebrow = "Profile",
-                title = "Your account",
-                supportingText = "How you appear across Tipid."
-            )
-        }
-
-        item {
-            IdentityCard(
+            TipidProfileHeader(
+                name = ProfileSetupPresentation.previewName(profile?.displayName.orEmpty()),
                 initials = ProfileSetupPresentation.initials(
                     profile?.displayName.orEmpty(),
                     profile?.username.orEmpty()
                 ),
-                name = ProfileSetupPresentation.previewName(profile?.displayName.orEmpty()),
                 subtitle = ProfilePresentation.identitySubtitle(profile),
-                seed = ProfilePresentation.artworkSeed(profile)
+                seed = ProfilePresentation.artworkSeed(profile),
+                positiveChip = "Signed in"
             )
         }
-
         if (profile != null) {
             item {
                 HouseholdEntryCard(onOpen = { showHousehold = true })
             }
 
             item {
-                ProfileGroup(title = "Account") {
-                    val details = ProfilePresentation.accountDetails(profile)
-                    details.forEachIndexed { index, detail ->
-                        TipidListRow(
-                            title = detail.label,
-                            metadata = detail.value,
-                            showDivider = index < details.lastIndex
-                        )
-                    }
-                }
+                PreferencesEntryCard(onOpen = { showPreferences = true })
+            }
+
+            item {
+                NotificationEntryCard(onOpen = { showNotifications = true })
             }
         }
 

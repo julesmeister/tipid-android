@@ -1,4 +1,6 @@
 package com.julesmeister.tipid.feature.pantry
+import com.julesmeister.tipid.ui.components.TipidHeaderSize
+import com.julesmeister.tipid.ui.components.TipidScreenHeader
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -474,69 +476,38 @@ private fun PantryHeader(
     onAdd: () -> Unit,
     onToggleEdit: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            TipidEyebrow(
-                text = when {
-                    isEditMode -> "Editing pantry"
-                    selectedView == PantryInlineView.HISTORY -> "Purchases"
-                    else -> "Pantry"
-                }
-            )
-
-            Text(
-                text = when {
-                    isEditMode -> "Select items"
-                    selectedView == PantryInlineView.HISTORY ->
-                        "Purchase history"
-                    else -> "What you have"
-                },
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+    TipidScreenHeader(
+        modifier = Modifier.padding(top = 4.dp),
+        eyebrow = when {
+            isEditMode -> "Editing pantry"
+            selectedView == PantryInlineView.HISTORY -> "Purchases"
+            else -> "Pantry"
+        },
+        title = when {
+            isEditMode -> "Select items"
+            selectedView == PantryInlineView.HISTORY -> "Purchase history"
+            else -> "What you have"
+        },
+        supporting = summary,
+        size = TipidHeaderSize.Large,
+        actions = {
+            if (selectedView == PantryInlineView.PANTRY && canEdit) {
+                EditModePill(active = isEditMode, onClick = onToggleEdit)
+            }
+            AnimatedVisibility(
+                visible = !isEditMode,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(120))
+            ) {
+                PantryMoreButton(
+                    selectedView = selectedView,
+                    onSelectView = onSelectView,
+                    onAdd = onAdd
+                )
+            }
         }
-
-        if (
-            selectedView == PantryInlineView.PANTRY &&
-            canEdit
-        ) {
-            EditModePill(
-                active = isEditMode,
-                onClick = onToggleEdit
-            )
-        }
-
-        AnimatedVisibility(
-            visible = !isEditMode,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(120))
-        ) {
-            PantryMoreButton(
-                selectedView = selectedView,
-                onSelectView = onSelectView,
-                onAdd = onAdd
-            )
-        }
-    }
+    )
 }
-
 @Composable
 private fun PantryMoreButton(
     selectedView: PantryInlineView,

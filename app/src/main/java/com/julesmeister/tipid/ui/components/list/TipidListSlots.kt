@@ -294,7 +294,7 @@ fun TipidListBadge(
         modifier = modifier
             .clip(CircleShape)
             .background(tone.toneContainer())
-            .padding(horizontal = 9.dp, vertical = 3.dp),
+            .padding(horizontal = 7.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(

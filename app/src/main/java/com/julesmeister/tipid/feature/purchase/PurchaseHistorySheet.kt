@@ -1,4 +1,5 @@
 package com.julesmeister.tipid.feature.purchase
+import com.julesmeister.tipid.ui.components.TipidDetailHeader
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -561,39 +562,12 @@ private fun PurchaseDetail(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                TipidEyebrow(text = "Purchase")
-
-                Text(
-                    text =
-                        purchase.storeName
-                            ?.takeIf { store -> store.isNotBlank() }
-                            ?: "Your purchase",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = colors.onBackground,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Text(
-                    text = formatPurchaseDate(purchaseDate),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant
-                )
-            }
-
-            TextButton(onClick = onBack) {
-                Text("Back")
-            }
-        }
-
+        TipidDetailHeader(
+            eyebrow = "Purchase",
+            title = purchase.storeName?.takeIf { it.isNotBlank() } ?: "Your purchase",
+            supporting = formatPurchaseDate(purchaseDate),
+            onBack = onBack
+        )
         TipidSummaryStrip(
             metrics = listOf(
                 itemCountLabel(purchase.itemCount) to "saved",

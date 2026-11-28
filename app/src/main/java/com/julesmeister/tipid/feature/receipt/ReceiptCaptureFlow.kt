@@ -1,4 +1,7 @@
 package com.julesmeister.tipid.feature.receipt
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.AnimatedContent
 
 import android.Manifest
 import android.content.ActivityNotFoundException
@@ -304,34 +307,12 @@ private fun ReceiptPhotoSheet(
             }
 
             if (selected) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(colors.surfaceContainer)
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(colors.primary)
-                    )
-                    Text(
-                        text = "Photo kept for this session. Automatic reading is coming soon - paste an AI summary to add the items.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                TipidPrimaryButton(text = "Paste AI summary", onClick = onPaste, enabled = !busy)
-                OutlinedButton(
-                    onClick = onRetake,
-                    enabled = !busy,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Retake") }
+                ReceiptReadyPanel(
+                    busy = busy,
+                    onPaste = onPaste,
+                    onRetake = onRetake,
+                    onRemove = onDiscard
+                )
             } else {
                 TipidPrimaryButton(
                     text = "Use photo",
@@ -358,6 +339,119 @@ private fun ReceiptPhotoSheet(
     }
 }
 
+/**
+ * Shown after Use photo. A short preparing stage, then an honest
+ * Receipt ready state: no OCR is faked, the photo is kept for this
+ * session, and Paste AI summary stays the primary way forward.
+ */
+@Composable
+private fun ReceiptReadyPanel(
+    busy: Boolean,
+    onPaste: () -> Unit,
+    onRetake: () -> Unit,
+    onRemove: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    var preparing by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        delay(900)
+        preparing = false
+    }
+
+    AnimatedContent(
+        targetState = preparing,
+        label = "receiptReadyStage"
+    ) { stage ->
+        if (stage) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(colors.surfaceContainer)
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Preparing receipt",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.onSurface
+                    )
+                    Text(
+                        text = "Keeping your photo for this session",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.large)
+                        .background(colors.surfaceContainer)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(colors.primary)
+                        )
+                        Text(
+                            text = "Receipt ready",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.onSurface
+                        )
+                    }
+                    Text(
+                        text = "Automatic receipt reading will be connected to Tipid's server. You can keep this photo, retake it, or paste an AI summary now.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+
+                TipidPrimaryButton(
+                    text = "Paste AI summary",
+                    onClick = onPaste,
+                    enabled = !busy
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onRetake,
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Retake")
+                    }
+                    OutlinedButton(
+                        onClick = onRemove,
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(text = "Remove photo", color = colors.error)
+                    }
+                }
+            }
+        }
+    }
+}
 private sealed interface ReceiptPhotoPreview {
     data object Loading : ReceiptPhotoPreview
     data object Unavailable : ReceiptPhotoPreview

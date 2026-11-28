@@ -1,4 +1,8 @@
 package com.julesmeister.tipid.feature.grocery
+import com.julesmeister.tipid.ui.icons.TipidIcons
+import com.julesmeister.tipid.ui.components.TipidHeaderPill
+import com.julesmeister.tipid.ui.components.TipidHeaderSize
+import com.julesmeister.tipid.ui.components.TipidScreenHeader
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.Alignment
@@ -147,36 +151,24 @@ private fun GroceryScreenContent(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item(key = "grocery-header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        TipidEyebrow(text = "Grocery")
-                        Text(
-                            text = "Shopping list",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = if (allCount == 0) {
-                                "Plan what to buy and move purchases into Pantry."
-                            } else {
-                                "$remainingCount still needed \u00B7 $purchasedCount purchased"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                TipidScreenHeader(
+                    eyebrow = "Grocery",
+                    title = "Shopping list",
+                    supporting = if (allCount == 0) {
+                        "Plan what to buy and move purchases into Pantry."
+                    } else {
+                        "$remainingCount still needed \u00B7 $purchasedCount purchased"
+                    },
+                    size = TipidHeaderSize.Large,
+                    actions = {
+                        TipidHeaderPill(
+                            text = "Add item",
+                            onClick = onAddClicked,
+                            leadingIcon = TipidIcons.Add
                         )
                     }
-                    TextButton(onClick = onAddClicked) {
-                        Text("Add item")
-                    }
-                }
+                )
             }
-
             if (allCount > 0) {
                 item(key = "grocery-summary") {
                     TipidSummaryStrip(

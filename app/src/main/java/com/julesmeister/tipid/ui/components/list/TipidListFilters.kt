@@ -72,11 +72,11 @@ private fun TipidListFilterPill(
             .clip(CircleShape)
             .background(container)
             .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = label, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
+        Text(text = label, style = MaterialTheme.typography.labelMedium, color = ink, maxLines = 1)
         if (count != null) {
             Text(text = count.toString(), style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.7f))
         }
@@ -91,39 +91,11 @@ fun TipidListViewSwitcher(
     modifier: Modifier = Modifier,
     modes: List<TipidListViewMode> = TipidListViewMode.entries
 ) {
-    val colors = MaterialTheme.colorScheme
-
-    Row(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(colors.surfaceContainer)
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        modes.forEach { mode ->
-            val active = mode == selected
-            val container by animateColorAsState(
-                targetValue = if (active) colors.onBackground else Color.Transparent,
-                animationSpec = tween(180),
-                label = "tipidViewSwitchContainer"
-            )
-            val ink by animateColorAsState(
-                targetValue = if (active) colors.background else colors.onSurfaceVariant,
-                animationSpec = tween(180),
-                label = "tipidViewSwitchInk"
-            )
-            Text(
-                text = mode.label,
-                style = MaterialTheme.typography.labelMedium,
-                color = ink,
-                maxLines = 1,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(container)
-                    .clickable(role = Role.Tab) { onSelect(mode) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            )
-        }
-    }
+    TipidTabs(
+        tabs = modes.map { it.label },
+        selectedIndex = modes.indexOf(selected).coerceAtLeast(0),
+        onSelect = { onSelect(modes[it]) },
+        modifier = modifier,
+        tabWidth = 62.dp
+    )
 }
