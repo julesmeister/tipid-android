@@ -67,6 +67,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.julesmeister.tipid.data.local.purchase.PantryPurchaseProvenanceRow
@@ -537,119 +544,216 @@ private fun PantryMoreButton(
     onAdd: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        targetValue = if (expanded) colors.onBackground else colors.surfaceContainer,
+        animationSpec = tween(180),
+        label = "pantryMenuTrigger"
+    )
+    val ink by animateColorAsState(
+        targetValue = if (expanded) colors.background else colors.onSurface,
+        animationSpec = tween(180),
+        label = "pantryMenuTriggerInk"
+    )
+    val offsetY = with(LocalDensity.current) { 48.dp.roundToPx() }
 
     Box {
         Box(
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onBackground)
+                .background(container)
                 .clickable(
                     role = Role.Button,
                     onClickLabel = "Pantry menu"
                 ) {
-                    expanded = true
+                    expanded = !expanded
                 },
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = "\u22EE",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.background
-            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                repeat(3) {
+                    Box(
+                        modifier = Modifier
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(ink)
+                    )
+                }
+            }
         }
 
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = {
-                expanded = false
+        if (expanded) {
+            Popup(
+                alignment = Alignment.TopEnd,
+                offset = IntOffset(0, offsetY),
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = true)
+            ) {
+                val visibility = remember { MutableTransitionState(false) }
+                visibility.targetState = true
+
+                AnimatedVisibility(
+                    visibleState = visibility,
+                    enter = fadeIn(tween(160)) + scaleIn(
+                        animationSpec = tween(180),
+                        initialScale = 0.92f,
+                        transformOrigin = TransformOrigin(1f, 0f)
+                    )
+                ) {
+                    PantryMenuCard(
+                        selectedView = selectedView,
+                        onSelect = { view ->
+                            expanded = false
+                            onSelectView(view)
+                        },
+                        onAdd = {
+                            expanded = false
+                            onAdd()
+                        }
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun PantryMenuCard(
+    selectedView: PantryInlineView,
+    onSelect: (PantryInlineView) -> Unit,
+    onAdd: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+
+    Surface(
+        modifier = Modifier.width(272.dp),
+        shape = MaterialTheme.shapes.large,
+        color = colors.background,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        shadowElevation = 12.dp,
+        tonalElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            DropdownMenuItem(
-                text = {
-                    PantryMenuLabel(
-                        title = "Pantry",
-                        supporting = "Inventory and freshness",
-                        current =
-                            selectedView == PantryInlineView.PANTRY
-                    )
-                },
-                onClick = {
-                    expanded = false
-                    onSelectView(PantryInlineView.PANTRY)
-                }
+            TipidEyebrow(
+                text = "Pantry",
+                modifier = Modifier.padding(start = 10.dp, top = 6.dp, bottom = 4.dp)
             )
 
-            DropdownMenuItem(
-                text = {
-                    PantryMenuLabel(
-                        title = "Purchase history",
-                        supporting = "Receipts and imported items",
-                        current =
-                            selectedView == PantryInlineView.HISTORY
-                    )
-                },
-                onClick = {
-                    expanded = false
-                    onSelectView(PantryInlineView.HISTORY)
-                }
+            PantryMenuRow(
+                icon = TipidIcons.Pantry,
+                title = "Pantry",
+                supporting = "Inventory and freshness",
+                current = selectedView == PantryInlineView.PANTRY,
+                emphasized = false,
+                onClick = { onSelect(PantryInlineView.PANTRY) }
             )
 
-            HorizontalDivider()
+            PantryMenuRow(
+                icon = TipidIcons.Receipt,
+                title = "Purchase history",
+                supporting = "Receipts and imported items",
+                current = selectedView == PantryInlineView.HISTORY,
+                emphasized = false,
+                onClick = { onSelect(PantryInlineView.HISTORY) }
+            )
 
-            DropdownMenuItem(
-                text = {
-                    PantryMenuLabel(
-                        title = "Add ingredient",
-                        supporting = "Record an item manually",
-                        current = false
-                    )
-                },
-                onClick = {
-                    expanded = false
-                    onAdd()
-                }
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                thickness = 1.dp,
+                color = colors.outlineVariant
+            )
+
+            PantryMenuRow(
+                icon = TipidIcons.Add,
+                title = "Add ingredient",
+                supporting = "Record an item manually",
+                current = false,
+                emphasized = true,
+                onClick = onAdd
             )
         }
     }
 }
 
 @Composable
-private fun PantryMenuLabel(
+private fun PantryMenuRow(
+    icon: ImageVector,
     title: String,
     supporting: String,
-    current: Boolean
+    current: Boolean,
+    emphasized: Boolean,
+    onClick: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+    val rowColor = if (current) colors.surfaceContainer else Color.Transparent
+    val chipColor = when {
+        emphasized -> colors.onBackground
+        current -> colors.background
+        else -> colors.surfaceContainer
+    }
+    val chipInk = if (emphasized) colors.background else colors.onSurface
+
     Row(
-        modifier = Modifier.widthIn(min = 220.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(rowColor)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(chipColor),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = chipInk,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(1.dp)
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.onSurface,
+                maxLines = 1
             )
             Text(
                 text = supporting,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
         if (current) {
-            Text(
-                text = "Current",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(colors.primary)
             )
         }
     }
 }
-
 @Composable
 private fun EditModePill(active: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme

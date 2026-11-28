@@ -46,7 +46,7 @@ enum class TipidAddAction(val title: String, val subtitle: String, val available
     RECEIPT("Receipt", "Scan or paste text", true),
     INGREDIENT("Ingredient", "Add by hand", true),
     MEAL("Meal", "Plan on the calendar", true),
-    GROCERY("Grocery", "Add to your list", false)
+    GROCERY("Grocery", "Add to your list", true)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -1,5 +1,19 @@
 package com.julesmeister.tipid.feature.grocery
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.Alignment
+import com.julesmeister.tipid.ui.components.TipidEyebrow
+import com.julesmeister.tipid.ui.components.TipidListBadge
+import com.julesmeister.tipid.ui.components.TipidListCheck
+import com.julesmeister.tipid.ui.components.TipidListDensity
+import com.julesmeister.tipid.ui.components.TipidListEmpty
+import com.julesmeister.tipid.ui.components.TipidListFilterBar
+import com.julesmeister.tipid.ui.components.TipidListGroup
+import com.julesmeister.tipid.ui.components.TipidListItem
+import com.julesmeister.tipid.ui.components.TipidListSkeleton
+import com.julesmeister.tipid.ui.components.TipidListTone
+import com.julesmeister.tipid.ui.components.TipidSearchField
+import com.julesmeister.tipid.ui.components.TipidSummaryStrip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -115,179 +129,156 @@ private fun GroceryScreenContent(
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Tipid shared grocery list
+    val allCount = uiState.allItems.size
+    val purchasedCount = uiState.allItems.count { it.isPurchased }
+    val remainingCount = allCount - purchasedCount
+    val filterOptions = GroceryFilter.entries.toList()
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onAddClicked
-            ) {
-                Text(
-                    text = "+",
-                    style =
-                        MaterialTheme.typography.headlineMedium
-                )
-            }
-        }
+        containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
-
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 20.dp)
+                .padding(innerPadding),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                text = "Grocery list",
-                style =
-                    MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(
-                    top = 20.dp
-                )
-            )
+            item(key = "grocery-header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        TipidEyebrow(text = "Grocery")
+                        Text(
+                            text = "Shopping list",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = if (allCount == 0) {
+                                "Plan what to buy and move purchases into Pantry."
+                            } else {
+                                "$remainingCount still needed \u00B7 $purchasedCount purchased"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = onAddClicked) {
+                        Text("Add item")
+                    }
+                }
+            }
 
-            Text(
-                text = "${uiState.allItems.size} items",
-                style =
-                    MaterialTheme.typography.bodyLarge,
-                color =
-                    MaterialTheme.colorScheme
-                        .onSurfaceVariant
-            )
-
-            Spacer(
-                modifier = Modifier.height(16.dp)
-            )
-
-            GrocerySummary(
-                estimatedTotal =
-                    uiState.remainingEstimatedTotal,
-                actualTotal =
-                    uiState.actualSpentTotal
-            )
-
-            Spacer(
-                modifier = Modifier.height(16.dp)
-            )
-
-            OutlinedTextField(
-                value = uiState.searchQuery,
-                onValueChange =
-                    onSearchQueryChanged,
-                modifier = Modifier.fillMaxWidth(),
-                label = {
-                    Text("Search grocery list")
-                },
-                placeholder = {
-                    Text(
-                        "Chicken, rice, Puregold..."
+            if (allCount > 0) {
+                item(key = "grocery-summary") {
+                    TipidSummaryStrip(
+                        metrics = listOf(
+                            formatCurrency(uiState.remainingEstimatedTotal) to "still needed",
+                            formatCurrency(uiState.actualSpentTotal) to "actual spent",
+                            allCount.toString() to if (allCount == 1) "item" else "items"
+                        )
                     )
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp)
-            )
+                }
 
-            Spacer(
-                modifier = Modifier.height(12.dp)
-            )
+                item(key = "grocery-search") {
+                    TipidSearchField(
+                        value = uiState.searchQuery,
+                        onValueChange = onSearchQueryChanged,
+                        placeholder = "Search grocery items or stores"
+                    )
+                }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement =
-                    Arrangement.spacedBy(8.dp)
-            ) {
-                GroceryFilter.entries.forEach { filter ->
-                    FilterChip(
-                        selected =
-                            uiState.selectedFilter ==
-                                    filter,
-                        onClick = {
-                            onFilterSelected(filter)
+                item(key = "grocery-filters") {
+                    TipidListFilterBar(
+                        options = filterOptions.map { groceryFilterLabel(it) },
+                        selected = groceryFilterLabel(uiState.selectedFilter),
+                        onSelect = { label ->
+                            filterOptions.firstOrNull { groceryFilterLabel(it) == label }
+                                ?.let { onFilterSelected(it) }
                         },
-                        label = {
-                            Text(filter.displayName)
+                        counts = filterOptions.associate { filter ->
+                            groceryFilterLabel(filter) to when (filter) {
+                                GroceryFilter.ALL -> allCount
+                                GroceryFilter.PURCHASED -> purchasedCount
+                                else -> remainingCount
+                            }
                         }
                     )
                 }
             }
 
-            if (
-                uiState.selectedFilter ==
-                GroceryFilter.PURCHASED &&
-                uiState.visibleItems.isNotEmpty()
-            ) {
-                TextButton(
-                    onClick = onClearPurchased
-                ) {
-                    Text("Clear purchased")
+            uiState.errorMessage?.let { message ->
+                item(key = "grocery-error") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onDismissError) {
+                            Text("Dismiss")
+                        }
+                    }
                 }
             }
-
-            Spacer(
-                modifier = Modifier.height(8.dp)
-            )
 
             when {
                 uiState.isLoading -> {
-                    LinearProgressIndicator(
-                        modifier =
-                            Modifier.fillMaxWidth()
-                    )
+                    item(key = "grocery-loading") {
+                        TipidListSkeleton(rows = 4, withLeading = true)
+                    }
                 }
 
                 uiState.visibleItems.isEmpty() -> {
-                    GroceryEmptyContent(
-                        onAddClicked = onAddClicked,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    )
+                    item(key = "grocery-empty") {
+                        TipidListEmpty(
+                            title = if (allCount == 0) "Your grocery list is empty" else "No matching grocery items",
+                            message = if (allCount == 0) {
+                                "Add an item or send missing ingredients here from Meal ideas."
+                            } else {
+                                "Try another search or list filter."
+                            },
+                            actionLabel = if (allCount == 0) "Add item" else null,
+                            onAction = if (allCount == 0) onAddClicked else null
+                        )
+                    }
                 }
 
                 else -> {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement =
-                            Arrangement.spacedBy(
-                                12.dp
-                            )
-                    ) {
-                        items(
-                            items =
-                                uiState.visibleItems,
-                            key = {
-                                    item: GroceryItem ->
-                                item.id
+                    item(key = "grocery-list") {
+                        val showClear = uiState.selectedFilter == GroceryFilter.PURCHASED && purchasedCount > 0
+                        TipidListGroup(
+                            title = groceryFilterGroupTitle(uiState.selectedFilter),
+                            count = uiState.visibleItems.size,
+                            actionLabel = if (showClear) "Clear purchased" else null,
+                            onAction = if (showClear) onClearPurchased else null,
+                            footer = if (uiState.selectedFilter == GroceryFilter.PURCHASED) {
+                                null
+                            } else {
+                                "Tap the circle to record the purchase."
                             }
-                        ) { item ->
-
-                            GroceryItemCard(
-                                item = item,
-                                onPurchaseClicked = {
-                                    onPurchaseClicked(
-                                        item
-                                    )
-                                },
-                                onMarkRemaining = {
-                                    onMarkRemaining(
-                                        item
-                                    )
-                                },
-                                onDeleteClicked = {
-                                    onDeleteItem(
-                                        item.id
-                                    )
-                                }
-                            )
-                        }
-
-                        item {
-                            Spacer(
-                                modifier =
-                                    Modifier.height(
-                                        80.dp
-                                    )
-                            )
+                        ) {
+                            uiState.visibleItems.forEachIndexed { index, groceryItem ->
+                                GroceryListRow(
+                                    item = groceryItem,
+                                    showDivider = index < uiState.visibleItems.lastIndex,
+                                    onPurchaseClicked = { onPurchaseClicked(groceryItem) },
+                                    onMarkRemaining = { onMarkRemaining(groceryItem) },
+                                    onDeleteClicked = { onDeleteItem(groceryItem.id) }
+                                )
+                            }
                         }
                     }
                 }
@@ -345,268 +336,75 @@ private fun GroceryScreenContent(
 }
 
 @Composable
-private fun GrocerySummary(
-    estimatedTotal: Double,
-    actualTotal: Double
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement =
-            Arrangement.spacedBy(12.dp)
-    ) {
-        Card(
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor =
-                    MaterialTheme.colorScheme
-                        .primaryContainer
-            )
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp)
-            ) {
-                Text(
-                    text = "Still needed",
-                    style =
-                        MaterialTheme.typography
-                            .labelLarge
-                )
-
-                Text(
-                    text =
-                        formatCurrency(
-                            estimatedTotal
-                        ),
-                    style =
-                        MaterialTheme.typography
-                            .titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        Card(
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor =
-                    MaterialTheme.colorScheme
-                        .secondaryContainer
-            )
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp)
-            ) {
-                Text(
-                    text = "Actual spent",
-                    style =
-                        MaterialTheme.typography
-                            .labelLarge
-                )
-
-                Text(
-                    text =
-                        formatCurrency(
-                            actualTotal
-                        ),
-                    style =
-                        MaterialTheme.typography
-                            .titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun GroceryItemCard(
+private fun GroceryListRow(
     item: GroceryItem,
+    showDivider: Boolean,
     onPurchaseClicked: () -> Unit,
     onMarkRemaining: () -> Unit,
     onDeleteClicked: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor =
-                MaterialTheme.colorScheme
-                    .surfaceContainer
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement =
-                Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement =
-                    Arrangement.SpaceBetween
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = item.name,
-                        style =
-                            MaterialTheme.typography
-                                .titleMedium,
-                        fontWeight =
-                            FontWeight.Bold
-                    )
-
-                    Text(
-                        text =
-                            formatQuantity(item),
-                        style =
-                            MaterialTheme.typography
-                                .bodyLarge,
-                        color =
-                            MaterialTheme
-                                .colorScheme
-                                .onSurfaceVariant
-                    )
-                }
-
-                Text(
-                    text = when {
-                        item.isPurchased &&
-                                item.actualPrice != null -> {
-                            formatCurrency(
-                                item.actualPrice
-                            )
-                        }
-
-                        item.estimatedPrice != null -> {
-                            "~${
-                                formatCurrency(
-                                    item.estimatedPrice
-                                )
-                            }"
-                        }
-
-                        else -> {
-                            "No price"
-                        }
-                    },
-                    style =
-                        MaterialTheme.typography
-                            .titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            if (item.isPurchased) {
-                Text(
-                    text = buildString {
-                        append("Purchased")
-
-                        item.store?.let { store ->
-                            append(" at ")
-                            append(store)
-                        }
-                    },
-                    style =
-                        MaterialTheme.typography
-                            .bodyMedium,
-                    color =
-                        MaterialTheme.colorScheme
-                            .primary
-                )
-
-                if (item.addToPantry) {
-                    Text(
-                        text = "Added to pantry",
-                        style =
-                            MaterialTheme.typography
-                                .labelMedium,
-                        color =
-                            MaterialTheme
-                                .colorScheme
-                                .secondary
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement =
-                    Arrangement.End
-            ) {
-                TextButton(
-                    onClick = onDeleteClicked
-                ) {
-                    Text("Delete")
-                }
-
-                if (item.isPurchased) {
-                    TextButton(
-                        onClick =
-                            onMarkRemaining
-                    ) {
-                        Text("Move back")
-                    }
-                } else {
-                    Button(
-                        onClick =
-                            onPurchaseClicked
-                    ) {
-                        Text("Purchased")
-                    }
-                }
-            }
-        }
+    val actual = if (item.isPurchased) item.actualPrice else null
+    val estimate = item.estimatedPrice
+    val price = when {
+        actual != null -> formatCurrency(actual)
+        estimate != null -> "~" + formatCurrency(estimate)
+        else -> null
     }
+    val source = item.sourceRecipeName?.takeIf { it.isNotBlank() }?.let { "For $it" }
+    val bought = if (item.isPurchased) {
+        item.store?.takeIf { it.isNotBlank() }?.let { "Bought at $it" } ?: "Purchased"
+    } else {
+        null
+    }
+    val supporting = listOfNotNull(formatQuantity(item), source, bought).joinToString(" \u00B7 ")
+    val inPantry = item.isPurchased && item.addToPantry
+
+    TipidListItem(
+        title = item.name,
+        supporting = supporting,
+        value = price,
+        valueSupporting = when {
+            actual != null -> "actual"
+            estimate != null -> "estimated"
+            else -> "no price"
+        },
+        tone = if (item.isPurchased) TipidListTone.Positive else TipidListTone.Neutral,
+        leading = {
+            TipidListCheck(
+                checked = item.isPurchased,
+                onCheckedChange = { checked ->
+                    if (checked) onPurchaseClicked() else onMarkRemaining()
+                }
+            )
+        },
+        trailing = {
+            if (inPantry) {
+                TipidListBadge(text = "Pantry", tone = TipidListTone.Positive)
+            } else {
+                TextButton(onClick = onDeleteClicked) {
+                    Text(text = "Remove", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        selected = item.isPurchased,
+        density = TipidListDensity.Compact,
+        showDivider = showDivider
+    )
 }
 
-@Composable
-private fun GroceryEmptyContent(
-    onAddClicked: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier.padding(
-            vertical = 48.dp
-        ),
-        verticalArrangement =
-            Arrangement.Center
-    ) {
-        Text(
-            text = "No grocery items here",
-            style =
-                MaterialTheme.typography
-                    .headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-
-        Text(
-            text =
-                "Add ingredients you need " +
-                        "for your next meals.",
-            style =
-                MaterialTheme.typography
-                    .bodyLarge,
-            color =
-                MaterialTheme.colorScheme
-                    .onSurfaceVariant,
-            modifier = Modifier.padding(
-                top = 8.dp
-            )
-        )
-
-        Button(
-            onClick = onAddClicked,
-            modifier = Modifier.padding(
-                top = 20.dp
-            )
-        ) {
-            Text("Add grocery item")
-        }
+private fun groceryFilterLabel(filter: GroceryFilter): String =
+    when (filter) {
+        GroceryFilter.ALL -> "All"
+        GroceryFilter.PURCHASED -> "Purchased"
+        else -> "To buy"
     }
-}
+
+private fun groceryFilterGroupTitle(filter: GroceryFilter): String =
+    when (filter) {
+        GroceryFilter.ALL -> "All items"
+        GroceryFilter.PURCHASED -> "Purchased"
+        else -> "To buy"
+    }
 
 @Composable
 private fun AddGroceryItemDialog(

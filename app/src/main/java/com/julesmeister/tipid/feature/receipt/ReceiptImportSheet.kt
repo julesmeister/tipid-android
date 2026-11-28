@@ -57,6 +57,7 @@ import java.util.Locale
 fun ReceiptImportSheet(
     onDismiss: () -> Unit,
     onImported: (Int) -> Unit,
+    onCamera: (() -> Unit)? = null,
     viewModel: ReceiptImportViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -122,7 +123,7 @@ fun ReceiptImportSheet(
                 )
 
                 when (step) {
-                    ReceiptImportStep.CHOOSE -> ChooseStep(onPaste = viewModel::choosePaste)
+                    ReceiptImportStep.CHOOSE -> ChooseStep(onPaste = viewModel::choosePaste, onCamera = onCamera)
                     ReceiptImportStep.PASTE -> PasteStep(state = state, viewModel = viewModel)
                     ReceiptImportStep.REVIEW -> ReviewStep(
                         state = state,
@@ -213,7 +214,7 @@ private fun StepDots(current: Int, total: Int) {
 }
 
 @Composable
-private fun ChooseStep(onPaste: () -> Unit) {
+private fun ChooseStep(onPaste: () -> Unit, onCamera: (() -> Unit)? = null) {
     Text(
         text = "Choose how Tipid should read your receipt. Nothing reaches your pantry until you review it.",
         style = MaterialTheme.typography.bodyMedium,
@@ -223,9 +224,9 @@ private fun ChooseStep(onPaste: () -> Unit) {
     OptionCard(
         icon = TipidIcons.Receipt,
         title = "Scan with camera",
-        subtitle = "Point your camera at the receipt",
-        enabled = false,
-        onClick = {}
+        subtitle = "Take a photo, then review it",
+        enabled = onCamera != null,
+        onClick = { onCamera?.invoke() }
     )
 
     OptionCard(

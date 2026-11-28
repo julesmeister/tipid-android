@@ -1,5 +1,6 @@
 package com.julesmeister.tipid.feature.profile
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -28,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +71,14 @@ fun AccountScreen(
     profile: UserProfile?,
     onSignOut: () -> Unit
 ) {
+    var showHousehold by rememberSaveable(profile?.id) { mutableStateOf(false) }
+    val householdVisible = profile != null && showHousehold
+    BackHandler(enabled = householdVisible) { showHousehold = false }
+
+    if (householdVisible) {
+        HouseholdScreen(onBack = { showHousehold = false })
+        return
+    }
 
     TipidScreen {
         item {
@@ -92,6 +102,10 @@ fun AccountScreen(
         }
 
         if (profile != null) {
+            item {
+                HouseholdEntryCard(onOpen = { showHousehold = true })
+            }
+
             item {
                 ProfileGroup(title = "Account") {
                     val details = ProfilePresentation.accountDetails(profile)

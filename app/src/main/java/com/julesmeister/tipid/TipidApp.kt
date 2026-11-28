@@ -99,6 +99,7 @@ private fun MainTipidApp(
 
     var isAddSheetVisible by rememberSaveable { mutableStateOf(false) }
     var isReceiptImportVisible by rememberSaveable { mutableStateOf(false) }
+    var isGroceryVisible by rememberSaveable { mutableStateOf(false) }
 
     val navItems = TipidDestination.primary.map { destination ->
         TipidNavItem(
@@ -207,14 +208,22 @@ private fun MainTipidApp(
                         navigateTo(TipidDestination.Calendar.route)
                     }
 
-                    com.julesmeister.tipid.ui.add.TipidAddAction.GROCERY -> Unit
+                    com.julesmeister.tipid.ui.add.TipidAddAction.GROCERY -> {
+                        isGroceryVisible = true
+                    }
                 }
             }
         )
     }
 
+    if (isSignedIn && isGroceryVisible) {
+        com.julesmeister.tipid.feature.grocery.GroceryQuickSheet(
+            onDismiss = { isGroceryVisible = false }
+        )
+    }
+
     if (isSignedIn && isReceiptImportVisible) {
-        com.julesmeister.tipid.feature.receipt.ReceiptImportSheet(
+        com.julesmeister.tipid.feature.receipt.ReceiptCaptureFlow(
             onDismiss = {
                 isReceiptImportVisible = false
             },

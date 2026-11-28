@@ -1,5 +1,11 @@
 package com.julesmeister.tipid.feature.home
 
+import com.julesmeister.tipid.ui.components.TipidListChevron
+import com.julesmeister.tipid.ui.components.TipidListDensity
+import com.julesmeister.tipid.ui.components.TipidListDot
+import com.julesmeister.tipid.ui.components.TipidListGroup
+import com.julesmeister.tipid.ui.components.TipidListItem
+import com.julesmeister.tipid.ui.components.TipidListTone
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -688,44 +694,22 @@ private fun ProductDetail(
                 "Unit price is pack price divided by receipt quantity."
         )
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            color = colors.surface,
-            border = BorderStroke(
-                1.dp,
-                colors.outlineVariant
-            )
+        // Tipid shared price detail lists
+        TipidListGroup(
+            title = "Recorded prices",
+            count = product.sortedByPrice.size,
+            footer = "Unit price is pack price divided by receipt quantity."
         ) {
-            Column(
-                modifier = Modifier.padding(
-                    horizontal = 14.dp
+            product.sortedByPrice.forEachIndexed { index, observation ->
+                ObservationRow(
+                    observation = observation,
+                    isLowest = index == 0,
+                    showDivider = index < product.sortedByPrice.lastIndex,
+                    onClick = { onOpenStore(observation.storeName) }
                 )
-            ) {
-                product.sortedByPrice.forEachIndexed {
-                        index,
-                        observation ->
-                    ObservationRow(
-                        observation = observation,
-                        isLowest = index == 0,
-                        onClick = {
-                            onOpenStore(
-                                observation.storeName
-                            )
-                        }
-                    )
-
-                    if (
-                        index <
-                        product.sortedByPrice.lastIndex
-                    ) {
-                        HorizontalDivider(
-                            color = colors.outlineVariant
-                        )
-                    }
-                }
             }
         }
+
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -820,85 +804,27 @@ private fun PriceMovementCard(
 private fun ObservationRow(
     observation: StorePriceObservation,
     isLowest: Boolean,
+    showDivider: Boolean,
     onClick: () -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
+    val tone = if (isLowest) TipidListTone.Positive else TipidListTone.Neutral
+    val pack = "${formatQuantity(observation.packQuantity)} ${observation.unit}"
+    val paid = formatRawMoney(observation.currency, observation.packPrice)
+    val date = formatObservationDate(observation.observedAtEpochDay)
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(
-                role = Role.Button,
-                onClick = onClick
-            )
-            .padding(vertical = 11.dp),
-        horizontalArrangement =
-            Arrangement.spacedBy(10.dp),
-        verticalAlignment =
-            Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(
-                    if (isLowest) {
-                        LowerPrice
-                    } else {
-                        colors.outline
-                    }
-                )
-        )
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement =
-                Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = observation.storeName,
-                style =
-                    MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text =
-                    "${formatQuantity(observation.packQuantity)} ${observation.unit} \u00B7 ${formatRawMoney(observation.currency, observation.packPrice)} \u00B7 ${formatObservationDate(observation.observedAtEpochDay)}",
-                style =
-                    MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        Column(
-            horizontalAlignment = Alignment.End
-        ) {
-            Text(
-                text = formatUnitPrice(observation),
-                style =
-                    MaterialTheme.typography.labelLarge
-            )
-            Text(
-                text =
-                    if (isLowest) {
-                        "Lowest"
-                    } else {
-                        "Recorded"
-                    },
-                style =
-                    MaterialTheme.typography.labelSmall,
-                color =
-                    if (isLowest) {
-                        LowerPrice
-                    } else {
-                        colors.onSurfaceVariant
-                    }
-            )
-        }
-    }
+    TipidListItem(
+        title = observation.storeName,
+        overline = if (isLowest) "Lowest recorded" else "Recorded price",
+        supporting = "$pack \u00B7 $paid \u00B7 $date",
+        value = formatUnitPrice(observation),
+        valueSupporting = "per ${observation.unit}",
+        tone = tone,
+        leading = { TipidListDot(tone = tone) },
+        trailing = { TipidListChevron() },
+        density = TipidListDensity.Compact,
+        showDivider = showDivider,
+        onClick = onClick
+    )
 }
 
 @Composable
@@ -1093,77 +1019,29 @@ private fun StoreDetail(
             )
         )
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            color = colors.surface,
-            border = BorderStroke(
-                1.dp,
-                colors.outlineVariant
-            )
+        TipidListGroup(
+            title = "Latest products",
+            count = latestByProduct.size,
+            footer = "Open a product to compare every recorded store."
         ) {
-            Column(
-                modifier = Modifier.padding(
-                    horizontal = 14.dp
+            latestByProduct.forEachIndexed { index, pair ->
+                val product = pair.first
+                val observation = pair.second
+                TipidListItem(
+                    title = product.name,
+                    supporting = "${formatQuantity(observation.packQuantity)} ${observation.unit} \u00B7 " +
+                        formatObservationDate(observation.observedAtEpochDay),
+                    value = formatUnitPrice(observation),
+                    valueSupporting = "latest recorded",
+                    leading = { TipidListDot(tone = TipidListTone.Neutral) },
+                    trailing = { TipidListChevron() },
+                    density = TipidListDensity.Compact,
+                    showDivider = index < latestByProduct.lastIndex,
+                    onClick = { onOpenProduct(product.key) }
                 )
-            ) {
-                latestByProduct.forEachIndexed {
-                        index,
-                        pair ->
-                    val product = pair.first
-                    val observation = pair.second
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(
-                                role = Role.Button
-                            ) {
-                                onOpenProduct(product.key)
-                            }
-                            .padding(vertical = 11.dp),
-                        horizontalArrangement =
-                            Arrangement.spacedBy(10.dp),
-                        verticalAlignment =
-                            Alignment.CenterVertically
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = product.name,
-                                style =
-                                    MaterialTheme.typography.titleSmall
-                            )
-                            Text(
-                                text =
-                                    "${formatQuantity(observation.packQuantity)} ${observation.unit} \u00B7 ${formatObservationDate(observation.observedAtEpochDay)}",
-                                style =
-                                    MaterialTheme.typography.bodySmall,
-                                color =
-                                    colors.onSurfaceVariant
-                            )
-                        }
-
-                        Text(
-                            text =
-                                formatUnitPrice(observation),
-                            style =
-                                MaterialTheme.typography.labelLarge
-                        )
-                    }
-
-                    if (
-                        index <
-                        latestByProduct.lastIndex
-                    ) {
-                        HorizontalDivider(
-                            color = colors.outlineVariant
-                        )
-                    }
-                }
             }
         }
+
     }
 }
 

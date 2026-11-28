@@ -30,6 +30,15 @@
 
         </activity>
 
+        <provider
+            android:name="com.julesmeister.tipid.feature.receipt.ReceiptCaptureFileProvider"
+            android:authorities="${applicationId}.tipid.receipt.capture"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/tipid_receipt_capture_paths" />
+        </provider>
     </application>
 
 </manifest>
