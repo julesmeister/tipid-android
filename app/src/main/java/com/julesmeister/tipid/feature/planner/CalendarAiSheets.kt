@@ -1,4 +1,6 @@
 package com.julesmeister.tipid.feature.planner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
@@ -42,16 +44,18 @@ internal fun CalendarAiPasteSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val calendarViewModel: CalendarViewModel = hiltViewModel()
+    val saved by calendarViewModel.savedRecipes.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var text by rememberSaveable { mutableStateOf(initialText) }
     var notice by remember { mutableStateOf<String?>(null) }
     val dateFormat = remember { DateTimeFormatter.ofPattern("EEE d MMM", Locale.US) }
-    val result = remember(text, dates) {
+    val result = remember(text, dates, saved) {
         if (text.isBlank()) {
             null
         } else {
-            CalendarAiPlan.parse(text, dates, if (dates.size == 1) dates.first() else null)
+            CalendarAiPlan.parse(text, dates, if (dates.size == 1) dates.first() else null, saved)
         }
     }
     val known = result?.meals.orEmpty()
@@ -193,6 +197,7 @@ internal fun CalendarAiPasteSheet(
                             value = meal.slot.label,
                             trailing = {
                                 if (duplicate) TipidListBadge(text = "Already planned", tone = TipidListTone.Warning)
+                                else if (meal.reused) TipidListBadge(text = "Already in Recipes", tone = TipidListTone.Neutral)
                                 else if (meal.recipe != null) TipidListBadge(text = "Recipe \u00B7 " + meal.recipe.ingredients.size + " items", tone = TipidListTone.Positive)
                             },
                             enabled = !duplicate,

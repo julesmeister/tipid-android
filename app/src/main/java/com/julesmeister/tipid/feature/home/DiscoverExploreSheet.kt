@@ -1,4 +1,27 @@
 package com.julesmeister.tipid.feature.home
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
+import kotlinx.coroutines.delay
+import com.julesmeister.tipid.ui.components.TipidSheetTitle
+import com.julesmeister.tipid.ui.components.TipidSheetHandle
+import com.julesmeister.tipid.ui.components.TipidListTone
+import com.julesmeister.tipid.ui.components.TipidListItem
+import com.julesmeister.tipid.ui.components.TipidListIcon
+import com.julesmeister.tipid.ui.components.TipidListGroup
+import com.julesmeister.tipid.ui.components.TipidListChevron
+import com.julesmeister.tipid.ui.components.TipidListBadge
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.Crossfade
+import android.provider.Settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -54,8 +77,30 @@ internal enum class DiscoverInlineView(val title: String, val subtitle: String) 
     STORE_PRICES("Store prices", "Compare pack sizes and unit prices across stores")
 }
 
+internal fun DiscoverInlineView.icon(): ImageVector = when (this) {
+    DiscoverInlineView.DASHBOARD -> TipidIcons.Discover
+    DiscoverInlineView.COOK_TODAY -> TipidIcons.Meal
+    DiscoverInlineView.COMMUNITY -> TipidIcons.Profile
+    DiscoverInlineView.MEAL_IDEAS -> TipidIcons.Meal
+    DiscoverInlineView.STORE_PRICES -> TipidIcons.Receipt
+}
+
 @Composable
-internal fun DiscoverExploreButton(onClick: () -> Unit) {
+internal fun DiscoverExploreButton(onClick: () -> Unit, paused: Boolean = false) {
+    val context = LocalContext.current
+    val icons = remember { DiscoverInlineView.entries.map { it.icon() }.distinct() }
+    val still = remember(context) {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+    var index by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(paused, still) {
+        while (!paused && !still) {
+            delay(1000L)
+            index = (index + 1) % icons.size
+        }
+    }
+
     IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
         Box(
             modifier = Modifier
@@ -64,12 +109,29 @@ internal fun DiscoverExploreButton(onClick: () -> Unit) {
                 .background(MaterialTheme.colorScheme.surfaceContainer),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = ExploreCompass,
-                contentDescription = "Switch Discover view",
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(22.dp)
-            )
+            AnimatedContent(
+                targetState = icons[index],
+                modifier = Modifier.size(30.dp),
+                contentAlignment = Alignment.Center,
+                transitionSpec = {
+                    val burst = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
+                    val enter = scaleIn(initialScale = 0f,
+                        animationSpec = tween(380, delayMillis = 140, easing = burst)) +
+                        fadeIn(tween(120, delayMillis = 140))
+                    val exit = scaleOut(targetScale = 0f,
+                        animationSpec = tween(200, easing = FastOutLinearInEasing)) +
+                        fadeOut(tween(160))
+                    enter togetherWith exit
+                },
+                label = "discoverExploreIcon"
+            ) { icon ->
+                Icon(
+                    imageVector = icon,
+                    contentDescription = "Switch Discover view",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
     }
 }
@@ -83,99 +145,70 @@ internal fun DiscoverExploreSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    val spacing = TipidThemeTokens.spacing
     var switching by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.background,
-        tonalElevation = 0.dp
+        tonalElevation = 0.dp,
+        dragHandle = { TipidSheetHandle() }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = spacing.screenHorizontal)
-                .padding(bottom = spacing.large),
-            verticalArrangement = Arrangement.spacedBy(spacing.small)
+                .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    TipidEyebrow(text = "Discover")
-                    Text("Switch view", style = MaterialTheme.typography.headlineSmall)
-                }
-                TextButton(onClick = onDismiss, enabled = !switching) { Text("Close") }
-            }
+            TipidSheetTitle(
+                eyebrow = "Discover",
+                title = "Switch view",
+                actionLabel = "Close",
+                onAction = onDismiss,
+                actionEnabled = !switching
+            )
 
-            DiscoverInlineView.entries.forEach { view ->
-                val selected = view == selectedView
-                val colors = MaterialTheme.colorScheme
-                val icon = when (view) {
-                    DiscoverInlineView.DASHBOARD -> TipidIcons.Discover
-                    DiscoverInlineView.COOK_TODAY -> TipidIcons.Meal
-                    DiscoverInlineView.COMMUNITY -> TipidIcons.Profile
-                    DiscoverInlineView.MEAL_IDEAS -> TipidIcons.Meal
-                    DiscoverInlineView.STORE_PRICES -> TipidIcons.Receipt
-                }
-                val onPick: (() -> Unit)? = if (switching) null else {
-                    {
-                        if (!switching) {
-                            switching = true
-                            scope.launch {
-                                try {
-                                    sheetState.hide()
-                                    if (!sheetState.isVisible) onSelectView(view)
-                                } finally {
-                                    switching = false
+            TipidListGroup(title = "Views", count = DiscoverInlineView.entries.size) {
+                DiscoverInlineView.entries.forEachIndexed { index, view ->
+                    val selected = view == selectedView
+                    val onPick: (() -> Unit)? = if (switching) null else {
+                        {
+                            if (!switching) {
+                                switching = true
+                                scope.launch {
+                                    try {
+                                        sheetState.hide()
+                                        if (!sheetState.isVisible) onSelectView(view)
+                                    } finally {
+                                        switching = false
+                                    }
                                 }
                             }
                         }
                     }
-                }
-
-                TipidEditorialCard(onClick = onPick) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.small),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(if (selected) colors.primaryContainer else colors.surfaceContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = if (selected) colors.onPrimaryContainer else colors.onSurface,
-                                modifier = Modifier.size(20.dp)
+                    TipidListItem(
+                        title = view.title,
+                        supporting = view.subtitle,
+                        selected = selected,
+                        leading = {
+                            TipidListIcon(
+                                icon = view.icon(),
+                                tone = if (selected) TipidListTone.Accent else TipidListTone.Neutral
                             )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(view.title, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                view.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant
-                            )
-                        }
-                        if (selected) {
-                            Text("Current", style = MaterialTheme.typography.labelSmall, color = colors.primary)
-                        } else {
-                            Icon(
-                                imageVector = TipidIcons.ChevronRight,
-                                contentDescription = null,
-                                tint = colors.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
+                        },
+                        trailing = {
+                            if (selected) {
+                                TipidListBadge(text = "Current", tone = TipidListTone.Accent)
+                            } else {
+                                TipidListChevron()
+                            }
+                        },
+                        showDivider = index < DiscoverInlineView.entries.lastIndex &&
+                            !selected &&
+                            DiscoverInlineView.entries[index + 1] != selectedView,
+                        onClick = onPick
+                    )
                 }
             }
         }

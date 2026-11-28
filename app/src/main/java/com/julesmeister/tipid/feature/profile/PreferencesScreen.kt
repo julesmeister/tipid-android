@@ -1,4 +1,8 @@
 package com.julesmeister.tipid.feature.profile
+import com.julesmeister.tipid.feature.notifications.TipidReminderScheduler
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.Manifest
 import com.julesmeister.tipid.ui.components.TipidSwitch
 import com.julesmeister.tipid.ui.components.TipidChipSize
 import com.julesmeister.tipid.ui.components.TipidChip
@@ -161,9 +165,17 @@ internal fun PreferencesScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var prefs by remember { mutableStateOf(TipidPreferencesStore.load(context)) }
 
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
     fun update(next: TipidUserPreferences) {
         prefs = next
         TipidPreferencesStore.save(context, next)
+        TipidReminderScheduler.sync(context, next)
+        if (TipidReminderScheduler.needsPermission(context, next)) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     TipidScreen {

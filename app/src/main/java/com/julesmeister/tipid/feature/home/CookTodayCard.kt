@@ -2,7 +2,6 @@ package com.julesmeister.tipid.feature.home
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,14 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -37,8 +33,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.julesmeister.tipid.domain.model.MealPlan
 import com.julesmeister.tipid.domain.model.MealSlot
 import com.julesmeister.tipid.ui.components.TipidArtwork
-import com.julesmeister.tipid.ui.components.TipidEditorialCard
-import com.julesmeister.tipid.ui.components.TipidEyebrow
+import com.julesmeister.tipid.ui.components.TipidListBadge
+import com.julesmeister.tipid.ui.components.TipidListDensity
+import com.julesmeister.tipid.ui.components.TipidListEmpty
+import com.julesmeister.tipid.ui.components.TipidListGroup
+import com.julesmeister.tipid.ui.components.TipidListIcon
+import com.julesmeister.tipid.ui.components.TipidListItem
+import com.julesmeister.tipid.ui.components.TipidListTone
+import com.julesmeister.tipid.ui.components.TipidSummaryStrip
+import com.julesmeister.tipid.ui.components.TipidTabs
 import com.julesmeister.tipid.ui.icons.TipidIcons
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -77,20 +80,21 @@ internal fun CookTodayView(viewModel: HomeViewModel) {
                 CookTodayHero(dateLabel = dateLabel)
 
                 when (val result = state) {
-                    CookTodayState.Loading -> CookTodayMessage(
+                    CookTodayState.Loading -> TipidListEmpty(
                         title = "Loading your meals",
-                        body = "Checking today's Calendar."
+                        message = "Checking your Calendar for today."
                     )
-                    CookTodayState.Unavailable -> CookTodayMessage(
-                        title = "Couldn't load today's meals",
-                        body = "Try loading your Calendar meals again.",
-                        onRetry = { retry += 1 }
+                    CookTodayState.Unavailable -> TipidListEmpty(
+                        title = "Could not load your meals",
+                        message = "Try loading your Calendar meals again.",
+                        actionLabel = "Try again",
+                        onAction = { retry += 1 }
                     )
                     is CookTodayState.Ready -> {
                         if (result.meals.isEmpty()) {
-                            CookTodayMessage(
+                            TipidListEmpty(
                                 title = "Nothing on the menu yet",
-                                body = "Plan a meal for today in Calendar and it will appear here."
+                                message = "Plan a meal for today in Calendar and it will appear here."
                             )
                         } else {
                             CookTodayMenu(result.meals)
@@ -165,26 +169,34 @@ private fun CookTodayMenu(meals: List<MealPlan>) {
     val slots = MealSlot.entries.filter { it in grouped }
     var preferredSlot by rememberSaveable { mutableStateOf<MealSlot?>(null) }
     val currentSlot = preferredSlot?.takeIf { it in slots } ?: slots.first()
+    val totalServings = meals.sumOf { it.servings }
+    val withRecipe = meals.count { it.recipeId != null }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TipidEyebrow(text = "Today's menu")
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            slots.forEach { slot ->
-                FilterChip(
-                    selected = slot == currentSlot,
-                    onClick = { preferredSlot = slot },
-                    label = { Text(slot.cookTodayLabel()) }
-                )
-            }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        TipidSummaryStrip(
+            metrics = listOf(
+                meals.size.toString() to (if (meals.size == 1) "meal" else "meals"),
+                totalServings.toString() to (if (totalServings == 1) "serving" else "servings"),
+                withRecipe.toString() to "with recipe"
+            )
+        )
+
+        if (slots.size > 1) {
+            TipidTabs(
+                tabs = slots.map { it.cookTodayLabel() },
+                selectedIndex = slots.indexOf(currentSlot),
+                onSelect = { preferredSlot = slots[it] },
+                counts = slots.map { grouped[it]?.size }
+            )
         }
 
         AnimatedContent(targetState = currentSlot, label = "cookTodayMealSlot") { slot ->
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                grouped[slot].orEmpty().forEach { meal ->
-                    key(meal.id) { CookTodayMeal(meal) }
+            val rows = grouped[slot].orEmpty()
+            TipidListGroup(title = slot.cookTodayLabel(), count = rows.size) {
+                rows.forEachIndexed { index, meal ->
+                    key(meal.id) {
+                        CookTodayMealRow(meal = meal, showDivider = index < rows.lastIndex)
+                    }
                 }
             }
         }
@@ -192,57 +204,28 @@ private fun CookTodayMenu(meals: List<MealPlan>) {
 }
 
 @Composable
-private fun CookTodayMeal(meal: MealPlan) {
-    val colors = MaterialTheme.colorScheme
-    TipidEditorialCard {
-        TipidEyebrow(
-            text = if (meal.servings == 1) "1 serving" else "${meal.servings} servings"
-        )
-        Text(meal.title, style = MaterialTheme.typography.titleLarge)
-
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            color = colors.surfaceContainer
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text("Ingredients & method", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "No recipe is linked to this Calendar meal.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant
-                )
-            }
-        }
-
-        val note = meal.note.orEmpty().trim()
-        if (note.isNotEmpty()) {
-            TipidEyebrow(text = "Calendar note")
-            Text(note, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun CookTodayMessage(
-    title: String,
-    body: String,
-    onRetry: (() -> Unit)? = null
-) {
-    TipidEditorialCard {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(
-            body,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        if (onRetry != null) {
-            TextButton(onClick = onRetry) { Text("Try again") }
-        }
-    }
+private fun CookTodayMealRow(meal: MealPlan, showDivider: Boolean) {
+    val hasRecipe = meal.recipeId != null
+    val servings = if (meal.servings == 1) "1 serving" else "${meal.servings} servings"
+    val note = meal.note.orEmpty().trim()
+    val tone = if (hasRecipe) TipidListTone.Positive else TipidListTone.Neutral
+    TipidListItem(
+        title = meal.title,
+        overline = servings,
+        supporting = if (note.isNotEmpty()) {
+            note
+        } else if (hasRecipe) {
+            "Recipe linked from Calendar"
+        } else {
+            "No recipe linked to this meal"
+        },
+        leading = { TipidListIcon(icon = TipidIcons.Meal, tone = tone) },
+        trailing = {
+            TipidListBadge(text = if (hasRecipe) "Recipe" else "No recipe", tone = tone)
+        },
+        density = TipidListDensity.Comfortable,
+        showDivider = showDivider
+    )
 }
 
 private fun MealSlot.cookTodayLabel(): String = when (this) {

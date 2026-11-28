@@ -1,4 +1,11 @@
 package com.julesmeister.tipid.feature.home
+import com.julesmeister.tipid.ui.components.TipidSummaryStrip
+import com.julesmeister.tipid.ui.components.TipidListTone
+import com.julesmeister.tipid.ui.components.TipidListItem
+import com.julesmeister.tipid.ui.components.TipidListGroup
+import com.julesmeister.tipid.ui.components.TipidListEmpty
+import com.julesmeister.tipid.ui.components.TipidListDot
+import androidx.activity.compose.BackHandler
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -363,6 +370,13 @@ internal fun DiscoverCommunityView(
         mutableStateOf(CommunityTab.MEALS)
     }
     var communityQuery by rememberSaveable { mutableStateOf("") }
+    var openMealId by rememberSaveable { mutableStateOf<String?>(null) }
+    val openMeal = CommunityDemoData.meals.firstOrNull { it.id == openMealId }
+    BackHandler(enabled = openMeal != null) { openMealId = null }
+    if (openMeal != null) {
+        CommunityMealScreen(meal = openMeal, onBack = { openMealId = null })
+        return
+    }
 
 
     Column(
@@ -390,6 +404,7 @@ internal fun DiscoverCommunityView(
                 emptyHint = "Try an ingredient, a store, a household size or a meal name.",
                 onOpen = { hit ->
                     tab = CommunityTab.valueOf(hit.group)
+                    if (hit.group == CommunityTab.MEALS.name) openMealId = hit.id
                     communityQuery = ""
                 }
             )
@@ -412,7 +427,7 @@ internal fun DiscoverCommunityView(
             label = "communityGalleryTab"
         ) { selected ->
             when (selected) {
-                CommunityTab.MEALS -> MealsGallery()
+                CommunityTab.MEALS -> MealsGallery(onOpenMeal = { openMealId = it })
                 CommunityTab.GROCERIES -> GroceryGallery()
                 CommunityTab.BUDGETS -> BudgetGallery()
                 CommunityTab.RATINGS -> RatingsGallery()
@@ -571,67 +586,126 @@ private fun CommunityTabRail(
 }
 
 @Composable
-private fun MealsGallery() {
-    var selectedMealId by rememberSaveable {
-        mutableStateOf<String?>(null)
-    }
-
-    val selectedMeal =
-        CommunityDemoData.meals.firstOrNull {
-            it.id == selectedMealId
-        }
-
-    Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+private fun MealsGallery(onOpenMeal: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GalleryHeading(
             eyebrow = "Shared meals",
             title = "Popular in demo kitchens",
-            supporting = "Tap a meal to view ingredients, method and household feedback."
+            supporting = "Tap a meal to open its recipe and household feedback."
         )
+        CommunityDemoData.meals.chunked(2).forEach { rowMeals ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                rowMeals.forEach { meal ->
+                    MealGalleryCard(
+                        meal = meal,
+                        selected = false,
+                        onClick = { onOpenMeal(meal.id) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (rowMeals.size == 1) {
+                    Box(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
 
-        CommunityDemoData.meals
-            .chunked(2)
-            .forEach { rowMeals ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    rowMeals.forEach { meal ->
-                        MealGalleryCard(
-                            meal = meal,
-                            selected = meal.id == selectedMealId,
-                            onClick = {
-                                selectedMealId =
-                                    if (selectedMealId == meal.id) {
-                                        null
-                                    } else {
-                                        meal.id
-                                    }
-                            },
-                            modifier = Modifier.weight(1f)
+private fun splitIngredient(row: String): Pair<String, String?> {
+    val tokens = row.trim().split(" ").filter { it.isNotBlank() }
+    val at = tokens.indexOfFirst { it.first().isDigit() }
+    if (at <= 0) return Pair(row.trim(), null)
+    val name = tokens.take(at).filter { token -> token.any { it.isLetterOrDigit() } }
+        .joinToString(" ")
+    return Pair(name.ifBlank { row.trim() }, tokens.drop(at).joinToString(" "))
+}
+
+@Composable
+private fun CommunityMealScreen(meal: DemoMeal, onBack: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val hasRecipe = meal.ingredients.isNotEmpty() || meal.steps.isNotEmpty()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                TipidEyebrow(text = meal.category)
+                Text(
+                    text = meal.title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = colors.onBackground
+                )
+            }
+            CommunityPill(text = "Back to meals", dark = false, onClick = onBack)
+        }
+        Box(modifier = Modifier.fillMaxWidth().height(150.dp).clip(MaterialTheme.shapes.large)) {
+            TipidArtwork(modifier = Modifier.fillMaxSize(), seed = meal.seed)
+        }
+        Text(
+            text = meal.servings.toString() + " servings \u00B7 \u20B1" +
+                meal.costPerServing + "/serving",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant
+        )
+        TipidSummaryStrip(
+            metrics = listOf(
+                String.format(Locale.US, "%.1f", meal.rating) to (meal.ratingCount.toString() + " ratings"),
+                (meal.pantryMatch.toString() + "%") to "pantry match",
+                (meal.repeatPercent.toString() + "%") to "cook again"
+            )
+        )
+        if (hasRecipe) {
+            if (meal.ingredients.isNotEmpty()) {
+                TipidListGroup(title = "Ingredients", count = meal.ingredients.size) {
+                    meal.ingredients.forEachIndexed { index, row ->
+                        val parts = splitIngredient(row)
+                        TipidListItem(
+                            title = parts.first,
+                            value = parts.second.orEmpty(),
+                            leading = { TipidListDot(tone = TipidListTone.Positive) },
+                            showDivider = index < meal.ingredients.lastIndex
                         )
-                    }
-
-                    if (rowMeals.size == 1) {
-                        Box(modifier = Modifier.weight(1f))
                     }
                 }
             }
-
-        AnimatedContent(
-            targetState = selectedMeal,
-            transitionSpec = {
-                fadeIn(tween(180)) togetherWith
-                    fadeOut(tween(100))
-            },
-            label = "communityMealDetail"
-        ) { meal ->
-            if (meal != null) {
-                MealDetailCard(meal = meal)
+            if (meal.steps.isNotEmpty()) {
+                TipidListGroup(title = "Method", count = meal.steps.size) {
+                    meal.steps.forEachIndexed { index, step ->
+                        TipidListItem(
+                            title = "Step " + (index + 1),
+                            supporting = step,
+                            leading = { TipidListDot(tone = TipidListTone.Neutral) },
+                            showDivider = index < meal.steps.lastIndex
+                        )
+                    }
+                }
+            }
+        } else {
+            TipidListEmpty(
+                title = "No recipe shared yet",
+                message = "This household has not added ingredients or a method for this meal."
+            )
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            color = colors.surfaceContainer
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                TipidEyebrow(text = "Demo household note")
+                Text(
+                    text = meal.review,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurface
+                )
             }
         }
+        DemoNotice()
     }
 }
 

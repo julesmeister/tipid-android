@@ -122,7 +122,8 @@ fun HomeScreen(
                 CompactHeader(
                     dateLine = dateLine,
                     greeting = greeting,
-                    onExploreClick = { isExploreVisible = true }
+                    onExploreClick = { isExploreVisible = true },
+                exploreOpen = isExploreVisible
                 )
             }
 
@@ -259,7 +260,8 @@ fun HomeScreen(
 private fun CompactHeader(
     dateLine: String,
     greeting: String,
-    onExploreClick: () -> Unit
+    onExploreClick: () -> Unit,
+    exploreOpen: Boolean
 ) {
     TipidScreenHeader(
         modifier = Modifier.padding(top = 4.dp),
@@ -268,7 +270,7 @@ private fun CompactHeader(
         supporting = "Make the most of what you have.",
         size = TipidHeaderSize.Large,
         stackActionsWhenCompact = false,
-        actions = { DiscoverExploreButton(onClick = onExploreClick) }
+        actions = { DiscoverExploreButton(onClick = onExploreClick, paused = exploreOpen) }
     )
 }
 /**

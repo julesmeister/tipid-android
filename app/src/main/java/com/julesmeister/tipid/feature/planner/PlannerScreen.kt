@@ -98,7 +98,7 @@ fun PlannerScreen(
             if (items.isEmpty()) {
                 Toast.makeText(context, "No unexpired ingredients on hand to plan with.", Toast.LENGTH_LONG).show()
             } else {
-                val prompt = CalendarAiPlan.prompt(items, dates, state.today)
+                val prompt = CalendarAiPlan.prompt(items, dates, state.today, saved = viewModel.savedRecipes.value)
                 context.getSystemService(ClipboardManager::class.java)
                     ?.setPrimaryClip(ClipData.newPlainText("Tipid meal plan prompt", prompt))
                 Toast.makeText(context, "Prompt copied with " + items.size + " ingredients. Paste it into an AI chat.", Toast.LENGTH_LONG).show()

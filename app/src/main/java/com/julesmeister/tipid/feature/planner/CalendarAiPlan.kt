@@ -20,7 +20,8 @@ internal data class CalendarAiMeal(
     val title: String,
     val servings: Int,
     val note: String?,
-    val recipe: PantryRecipe? = null
+    val recipe: PantryRecipe? = null,
+    val reused: Boolean = false
 )
 
 internal data class CalendarAiIssue(val line: Int, val message: String)
@@ -46,9 +47,12 @@ internal object CalendarAiPlan {
     private const val STEP_LIMIT = 200
     private const val MAX_RECIPE_INGREDIENTS = 25
     private const val MAX_STEPS = 15
+    private const val MAX_SAVED = 40
     private val datePattern = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
-    fun prompt(items: List<PantryItem>, dates: List<LocalDate>, today: LocalDate, servings: Int = 2): String {
+    fun prompt(items: List<PantryItem>, dates: List<LocalDate>, today: LocalDate, servings: Int = 2,
+        saved: List<PantryRecipe> = emptyList()
+    ): String {
         val lines = mutableListOf<String>()
         val sampleDate = dates.firstOrNull() ?: today
         val unitNames = PantryUnit.entries.joinToString(", ") { it.name }
@@ -64,6 +68,14 @@ internal object CalendarAiPlan {
             )
         }
         lines.add("")
+        if (saved.isNotEmpty()) {
+            lines.add("RECIPES ALREADY SAVED (id | name | servings):")
+            saved.take(MAX_SAVED).forEach { recipe ->
+                val label = recipe.name.replace("|", "/")
+                lines.add("- " + recipe.id + " | " + label + " | " + recipe.servings)
+            }
+            lines.add("")
+        }
         lines.add(if (dates.size == 1) "PLAN THIS DAY:" else "PLAN THESE DAYS:")
         dates.forEach { date ->
             lines.add(date.toString() + " (" + date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.US) + ")")
@@ -83,6 +95,13 @@ internal object CalendarAiPlan {
         lines.add("- Ingredient quantity is a plain number with a decimal point. Unit is one of: " + unitNames + ".")
         lines.add("- Mark staples that are not in the list, such as salt or cooking oil, by adding | OPTIONAL at the end.")
         lines.add("- Write 3 to 8 short steps per recipe.")
+        if (saved.isNotEmpty()) {
+            lines.add("- Prefer a saved recipe from the list above when it fits the ingredients.")
+            lines.add("- For a saved recipe, write the meal line and directly under it" +
+                " one line USE RECIPE: and its id, for example USE RECIPE: chicken-adobo." +
+                " Do not write a RECIPE block for that meal.")
+            lines.add("- Write a RECIPE block only for a new dish clearly different from saved ones.")
+        }
         lines.add("")
         lines.add("Output plain text only. No markdown and no explanations. Use exactly this format:")
         lines.add(HEADER)
@@ -101,7 +120,9 @@ internal object CalendarAiPlan {
         return lines.joinToString("\n")
     }
 
-    fun parse(text: String, allowed: List<LocalDate>, defaultDate: LocalDate?): CalendarAiParseResult {
+    fun parse(text: String, allowed: List<LocalDate>, defaultDate: LocalDate?,
+        saved: List<PantryRecipe> = emptyList()
+    ): CalendarAiParseResult {
         if (text.length > MAX_TEXT) {
             return CalendarAiParseResult(emptyList(), listOf(CalendarAiIssue(0, "That text is too long.")))
         }
@@ -118,6 +139,19 @@ internal object CalendarAiPlan {
             if (upper.startsWith("RECIPE:")) {
                 current?.let { drafts.add(it) }
                 current = CalendarAiRecipeDraft(line.substringAfter(":").trim(), number)
+                continue
+            }
+            if (upper.startsWith("USE RECIPE:")) {
+                current?.let { drafts.add(it) }
+                current = null
+                val reference = line.substringAfter(":").trim()
+                val found = CalendarRecipeDuplicates.findByReference(reference, saved)
+                val last = meals.lastIndex
+                if (found != null && last >= 0) {
+                    meals[last] = meals[last].copy(recipe = found, reused = true)
+                } else {
+                    issues.add(CalendarAiIssue(number, "Saved recipe not found: " + reference))
+                }
                 continue
             }
             val draft = current
@@ -200,7 +234,19 @@ internal object CalendarAiPlan {
         if (meals.isEmpty() && issues.isEmpty()) {
             issues.add(CalendarAiIssue(0, "No meal lines found. Use DATE | SLOT | MEAL | SERVINGS | NOTE."))
         }
-        val linked = meals.map { it.copy(recipe = recipes[it.title.lowercase(Locale.ROOT)]) }
+        val linked = meals.map { meal ->
+            if (meal.reused) {
+                meal
+            } else {
+                val fresh = recipes[meal.title.lowercase(Locale.ROOT)]
+                val same = fresh?.let { CalendarRecipeDuplicates.findSaved(it, saved) }
+                if (same != null) {
+                    meal.copy(recipe = same, reused = true)
+                } else {
+                    meal.copy(recipe = fresh)
+                }
+            }
+        }
         val sorted = linked.sortedWith(compareBy<CalendarAiMeal> { it.date }.thenBy { it.slot.ordinal })
         return CalendarAiParseResult(sorted, issues)
     }

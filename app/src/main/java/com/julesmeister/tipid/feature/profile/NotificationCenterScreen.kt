@@ -218,7 +218,7 @@ internal fun NotificationCenterScreen(
             ) {
                 TipidListDot(tone = TipidListTone.Warning)
                 Text(
-                    text = "Preview only. These examples follow your Preferences; real reminders will be scheduled in a later update.",
+                    text = "Examples follow your Preferences. Real reminders arrive each morning at about 8:00 AM, only when something needs attention.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)

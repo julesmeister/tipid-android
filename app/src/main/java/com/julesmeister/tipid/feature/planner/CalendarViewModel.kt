@@ -1,4 +1,5 @@
 package com.julesmeister.tipid.feature.planner
+import kotlinx.coroutines.flow.StateFlow
 import com.julesmeister.tipid.feature.home.PantryRecipe
 import com.julesmeister.tipid.domain.repository.RecipeSource
 import com.julesmeister.tipid.domain.repository.RecipeRepository
@@ -103,6 +104,9 @@ class CalendarViewModel @Inject constructor(
             }
         }
     }
+
+    internal val savedRecipes: StateFlow<List<PantryRecipe>>
+        get() = storedRecipes
 
     private val clock: Clock =
         Clock.systemDefaultZone()
@@ -824,7 +828,8 @@ class CalendarViewModel @Inject constructor(
                 val now = clock.instant()
                 var saved = 0
                 database.withTransaction {
-                recipeRepository.upsertAll(meals.mapNotNull { it.recipe }, RecipeSource.AI)
+                val fresh = meals.filter { !it.reused }.mapNotNull { it.recipe }.distinctBy { it.id }
+                recipeRepository.upsertAll(fresh, RecipeSource.AI)
                 for (meal in meals) {
                     mealPlanRepository.upsert(
                         MealPlan(
