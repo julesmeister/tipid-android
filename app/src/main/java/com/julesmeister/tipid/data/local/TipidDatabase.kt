@@ -1,4 +1,5 @@
 package com.julesmeister.tipid.data.local
+import com.julesmeister.tipid.data.local.recipe.RecipeFavoriteEntity
 import com.julesmeister.tipid.data.local.recipe.RecipeStepEntity
 import com.julesmeister.tipid.data.local.recipe.RecipeIngredientEntity
 import com.julesmeister.tipid.data.local.recipe.RecipeEntity
@@ -35,9 +36,10 @@ import com.julesmeister.tipid.data.local.purchase.PurchaseItemEntity
         PurchaseSyncOutboxEntity::class,
         RecipeEntity::class,
         RecipeIngredientEntity::class,
-        RecipeStepEntity::class
+        RecipeStepEntity::class,
+        RecipeFavoriteEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class TipidDatabase : RoomDatabase() {

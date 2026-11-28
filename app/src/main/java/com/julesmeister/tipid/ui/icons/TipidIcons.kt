@@ -150,6 +150,28 @@ object TipidIcons {
         }
     }
 
+    val Heart: ImageVector by lazy {
+        outlinedIcon("Heart") { heartShape() }
+    }
+
+    val HeartFilled: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Tipid.HeartFilled",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).path(
+            fill = SolidColor(Color.Black),
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ) {
+            heartShape()
+        }.build()
+    }
+
     val ChevronRight: ImageVector by lazy {
         outlinedIcon("ChevronRight") {
             moveTo(9.5f, 6f)
@@ -187,5 +209,16 @@ private fun PathBuilder.circle(
     moveTo(centerX + radius, centerY)
     arcTo(radius, radius, 0f, true, true, centerX - radius, centerY)
     arcTo(radius, radius, 0f, true, true, centerX + radius, centerY)
+    close()
+}
+
+private fun PathBuilder.heartShape() {
+    moveTo(12f, 20f)
+    curveTo(12f, 20f, 4f, 14.5f, 4f, 9f)
+    curveTo(4f, 6.5f, 6f, 4.5f, 8.2f, 4.5f)
+    curveTo(9.8f, 4.5f, 11.2f, 5.4f, 12f, 6.8f)
+    curveTo(12.8f, 5.4f, 14.2f, 4.5f, 15.8f, 4.5f)
+    curveTo(18f, 4.5f, 20f, 6.5f, 20f, 9f)
+    curveTo(20f, 14.5f, 12f, 20f, 12f, 20f)
     close()
 }

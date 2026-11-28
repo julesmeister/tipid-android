@@ -43,6 +43,7 @@ object DatabaseModule {
         )
             .addMigrations(com.julesmeister.tipid.data.local.purchase.MIGRATION_7_8)
             .addMigrations(com.julesmeister.tipid.data.local.recipe.MIGRATION_8_9)
+            .addMigrations(com.julesmeister.tipid.data.local.recipe.MIGRATION_9_10)
             .build()
     }
 

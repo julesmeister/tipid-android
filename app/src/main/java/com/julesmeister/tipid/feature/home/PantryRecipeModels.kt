@@ -58,11 +58,13 @@ data class PantryRecipeMatch(
 data class PantryRecipeRecommendations(
     val useTheseFirst: List<PantryRecipeMatch>,
     val cookNow: List<PantryRecipeMatch>,
-    val almostThere: List<PantryRecipeMatch>
+    val almostThere: List<PantryRecipeMatch>,
+    val all: List<PantryRecipeMatch> = emptyList()
 ) {
     val isEmpty: Boolean
         get() =
             useTheseFirst.isEmpty() &&
                 cookNow.isEmpty() &&
-                almostThere.isEmpty()
+                almostThere.isEmpty() &&
+                all.isEmpty()
 }

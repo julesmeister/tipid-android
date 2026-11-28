@@ -1,4 +1,5 @@
 package com.julesmeister.tipid.data.local.recipe
+import androidx.room.OnConflictStrategy
 
 import androidx.room.Dao
 import androidx.room.Embedded
@@ -52,6 +53,28 @@ interface RecipeDao {
 
     @Query("DELETE FROM recipes WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("SELECT recipeId FROM recipe_favorites")
+    fun observeFavoriteIds(): Flow<List<String>>
+
+    @Query("SELECT COUNT(*) FROM recipe_favorites WHERE recipeId = :id")
+    suspend fun favoriteCount(id: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addFavorite(row: RecipeFavoriteEntity)
+
+    @Query("DELETE FROM recipe_favorites WHERE recipeId = :id")
+    suspend fun removeFavorite(id: String)
+
+    /** Adds the recipe to favorites, or removes it when already saved. */
+    @Transaction
+    suspend fun toggleFavorite(id: String, now: Long) {
+        if (favoriteCount(id) > 0) {
+            removeFavorite(id)
+        } else {
+            addFavorite(RecipeFavoriteEntity(id, now))
+        }
+    }
 
     /** Replaces one recipe with its ingredients and steps atomically. */
     @Transaction

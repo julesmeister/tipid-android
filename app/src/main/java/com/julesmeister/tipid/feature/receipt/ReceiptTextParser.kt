@@ -95,6 +95,8 @@ object ReceiptTextFormat {
         These values are AI estimates, not manufacturer or package expiry dates, and the user will review them before saving.
         Do not output discount, VAT, bag fee, tender or change rows. Copy the actual printed total if legible.
         Keep the pipe separators even when an optional field is blank. Do not put pipes inside item names.
+        Write item names in full words. Expand receipt abbreviations, for example CHCKN BRST becomes Chicken Breast.
+        Keep store codes, SKU numbers and weights out of the item name. If you cannot tell what an abbreviation means, copy it exactly as printed.
     """.trimIndent() + "\n\nExample:\n" + example()
 
     fun formatMoney(currency: String, amount: BigDecimal): String {
@@ -243,7 +245,11 @@ object ReceiptTextParser {
 
         val parts = line.split('|').map { it.trim() }
         if (parts.size !in 3..6) return reject("Use 3 to 6 item columns separated by pipes.")
-        val name = parts[0]
+        val rawName = parts[0]
+        val name = ReceiptNameNormalizer.expand(rawName)
+        if (ReceiptNameNormalizer.wasExpanded(rawName, name)) {
+            warnings.add("$rawName was read as $name.")
+        }
         if (name.isBlank() || name.length > 120) return reject("Enter an item name of 1 to 120 characters.")
         val quantity = quantity(parts[1]) ?: return reject("$name: enter a valid quantity above zero.")
         val unit = resolveUnit(parts[2]) ?: return reject("$name: unknown unit '${parts[2]}'.")

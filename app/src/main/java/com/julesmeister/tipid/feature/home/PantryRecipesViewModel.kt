@@ -1,4 +1,5 @@
 package com.julesmeister.tipid.feature.home
+import com.julesmeister.tipid.domain.repository.RecipeRepository
 
 import java.time.Instant
 import com.julesmeister.tipid.domain.repository.MealPlanRepository
@@ -33,7 +34,8 @@ data class PantryRecipesUiState(
             almostThere = emptyList()
         ),
     val pantryItemCount: Int = 0,
-    val priceObservationCount: Int = 0
+    val priceObservationCount: Int = 0,
+    val favoriteIds: Set<String> = emptySet()
 )
 
 @HiltViewModel
@@ -43,8 +45,15 @@ class PantryRecipesViewModel @Inject constructor(
     private val groceryRepository: GroceryRepository,
     private val mealPlanRepository:
         MealPlanRepository,
-    private val database: TipidDatabase
+    private val database: TipidDatabase,
+    private val recipeRepository: RecipeRepository
 ) : ViewModel() {
+    init {
+        viewModelScope.launch {
+            runCatching { recipeRepository.ensureSeeded() }
+        }
+    }
+
     private val groceryAction = MutableStateFlow(RecipeGroceryActionState())
     internal val groceryActionState = groceryAction.asStateFlow()
 
@@ -143,6 +152,12 @@ class PantryRecipesViewModel @Inject constructor(
         }
     }
 
+    internal fun toggleFavorite(recipeId: String) {
+        viewModelScope.launch {
+            runCatching { recipeRepository.toggleFavorite(recipeId) }
+        }
+    }
+
     internal fun clearMealPlanMessage() {
         mealPlanAction.value =
             mealPlanAction.value.copy(
@@ -156,8 +171,10 @@ class PantryRecipesViewModel @Inject constructor(
     val uiState: StateFlow<PantryRecipesUiState> =
         combine(
             pantryRepository.observeAll(),
-            purchaseDao.observePriceObservations()
-        ) { pantryItems, priceEntities ->
+            purchaseDao.observePriceObservations(),
+            recipeRepository.observeAll(),
+            recipeRepository.observeFavoriteIds()
+        ) { pantryItems, priceEntities, storedRecipes, favorites ->
             val prices = StorePricesLogic.build(
                 priceEntities
             )
@@ -167,12 +184,13 @@ class PantryRecipesViewModel @Inject constructor(
                 recommendations =
                     PantryRecipeMatchingLogic.recommend(
                         recipes =
-                            DevelopmentRecipeCatalog.recipes,
+                            storedRecipes.ifEmpty { DevelopmentRecipeCatalog.recipes },
                         pantryItems = pantryItems,
                         prices = prices,
                         today = LocalDate.now()
                     ),
                 pantryItemCount = pantryItems.size,
+                favoriteIds = favorites,
                 priceObservationCount =
                     priceEntities.size
             )

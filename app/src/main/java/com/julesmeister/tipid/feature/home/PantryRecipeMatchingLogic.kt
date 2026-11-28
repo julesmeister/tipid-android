@@ -55,7 +55,8 @@ object PantryRecipeMatchingLogic {
         return PantryRecipeRecommendations(
             useTheseFirst = urgent.take(5),
             cookNow = cookNow.take(5),
-            almostThere = almostThere.take(5)
+            almostThere = almostThere.take(5),
+            all = matches
         )
     }
 
@@ -127,7 +128,7 @@ object PantryRecipeMatchingLogic {
 
         val score =
             coverage +
-                if (canCook) 80 else 0 +
+                (if (canCook) 80 else 0) +
                 urgent * 25 -
                 missing * 15 -
                 unknownPrices * 3
@@ -268,6 +269,11 @@ object PantryRecipeMatchingLogic {
     }
 
     fun normalizeName(value: String): String =
+        normalizeRaw(
+            com.julesmeister.tipid.feature.receipt.ReceiptNameNormalizer.expand(value)
+        )
+
+    private fun normalizeRaw(value: String): String =
         value.trim()
             .lowercase(Locale.US)
             .replace(Regex("[^a-z0-9]+"), " ")

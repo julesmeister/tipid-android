@@ -518,6 +518,45 @@ class CalendarViewModel @Inject constructor(
         }
     }
 
+    /** Plans the recipe for today in the slot that fits the time of day, then opens cooking. */
+    fun cookRecipeNow(recipe: PantryRecipe, servings: Int) {
+        viewModelScope.launch {
+            try {
+                val now = clock.instant()
+                val hour = java.time.LocalTime.now(clock).hour
+                val slot = when {
+                    hour < 11 -> MealSlot.BREAKFAST
+                    hour < 15 -> MealSlot.LUNCH
+                    hour < 18 -> MealSlot.SNACK
+                    else -> MealSlot.DINNER
+                }
+                val plan = MealPlan(
+                    id = UUID.randomUUID().toString(),
+                    date = today,
+                    slot = slot,
+                    title = recipe.name.trim().take(CalendarLogic.MAX_TITLE_LENGTH),
+                    servings = CalendarLogic.clampServings(servings),
+                    note = null,
+                    createdAt = now,
+                    updatedAt = now,
+                    recipeId = recipe.id,
+                    pantryCoverageAtPlanning = 100,
+                    missingIngredientCountAtPlanning = 0
+                )
+                mealPlanRepository.upsert(plan)
+                openCooking(plan.toCalendarMeal())
+            } catch (exception: Exception) {
+                transient.update {
+                    it.copy(persistenceError = exception.message ?: "Cooking could not be started.")
+                }
+            }
+        }
+    }
+
+    fun consumeCookingMessage() {
+        transient.update { it.copy(cookingMessage = null) }
+    }
+
     fun updateCookingQuantity(
         ingredientKey: String,
         value: String

@@ -23,6 +23,13 @@ class RoomRecipeRepository @Inject constructor(
     override suspend fun getById(id: String): PantryRecipe? =
         dao.getById(id)?.toDomain()
 
+    override fun observeFavoriteIds(): Flow<Set<String>> =
+        dao.observeFavoriteIds().map { it.toSet() }
+
+    override suspend fun toggleFavorite(recipeId: String) {
+        dao.toggleFavorite(recipeId, System.currentTimeMillis())
+    }
+
     override suspend fun upsertAll(recipes: List<PantryRecipe>, source: RecipeSource) {
         val now = System.currentTimeMillis()
         for (recipe in recipes) {

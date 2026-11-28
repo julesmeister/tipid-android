@@ -1,4 +1,22 @@
 package com.julesmeister.tipid.feature.home
+import com.julesmeister.tipid.ui.icons.TipidIcons
+import androidx.compose.material3.Icon
+import com.julesmeister.tipid.feature.planner.CookMealSheet
+import com.julesmeister.tipid.feature.planner.CalendarViewModel
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.LaunchedEffect
+import android.widget.Toast
+import com.julesmeister.tipid.ui.components.TipidTabs
+import com.julesmeister.tipid.ui.components.TipidSearchField
+import com.julesmeister.tipid.ui.components.TipidListTone
+import com.julesmeister.tipid.ui.components.TipidListSectionHeader
+import com.julesmeister.tipid.ui.components.TipidListRing
+import com.julesmeister.tipid.ui.components.TipidListItem
+import com.julesmeister.tipid.ui.components.TipidListGroup
+import com.julesmeister.tipid.ui.components.TipidListEmpty
+import com.julesmeister.tipid.ui.components.TipidListDensity
+import com.julesmeister.tipid.ui.components.TipidListChevron
+import com.julesmeister.tipid.ui.components.TipidListBadge
 
 import java.time.LocalDate
 import com.julesmeister.tipid.domain.model.MealSlot
@@ -54,10 +72,29 @@ private val RecipeAlmost = Color(0xFFB89B61)
 @Composable
 internal fun DiscoverPantryRecipesView(
     onDashboard: () -> Unit,
-    viewModel: PantryRecipesViewModel = hiltViewModel()
+    viewModel: PantryRecipesViewModel = hiltViewModel(),
+    calendarViewModel: CalendarViewModel = hiltViewModel()
 ) {
     val uiState by
         viewModel.uiState.collectAsStateWithLifecycle()
+
+    val cookState by calendarViewModel.uiState.collectAsStateWithLifecycle()
+    val cookContext = LocalContext.current
+    LaunchedEffect(cookState.cookingMessage) {
+        val cookMessage = cookState.cookingMessage
+        if (cookMessage != null) {
+            Toast.makeText(cookContext, cookMessage, Toast.LENGTH_LONG).show()
+            calendarViewModel.consumeCookingMessage()
+        }
+    }
+    cookState.cookingEditor?.let { cooking ->
+        CookMealSheet(
+            editor = cooking,
+            onQuantityChange = calendarViewModel::updateCookingQuantity,
+            onComplete = calendarViewModel::completeCooking,
+            onDismiss = calendarViewModel::closeCooking
+        )
+    }
 
     var selectedRecipeId by rememberSaveable {
         mutableStateOf<String?>(null)
@@ -67,7 +104,8 @@ internal fun DiscoverPantryRecipesView(
         (
             uiState.recommendations.useTheseFirst +
                 uiState.recommendations.cookNow +
-                uiState.recommendations.almostThere
+                uiState.recommendations.almostThere +
+                uiState.recommendations.all
             ).distinctBy { it.recipe.id }
 
     val selected = allMatches.firstOrNull {
@@ -111,6 +149,8 @@ internal fun DiscoverPantryRecipesView(
         ) { match ->
             if (match == null) {
                 RecommendationsContent(
+                    favoriteIds = uiState.favoriteIds,
+                    onToggleFavorite = viewModel::toggleFavorite,
                     recommendations =
                         uiState.recommendations,
                     onOpen = {
@@ -129,6 +169,11 @@ internal fun DiscoverPantryRecipesView(
                 RecipeDetail(
                     match = match,
                     groceryAction = groceryAction,
+                    isFavorite = match.recipe.id in uiState.favoriteIds,
+                    onToggleFavorite = { viewModel.toggleFavorite(match.recipe.id) },
+                    onCookNow = {
+                        calendarViewModel.cookRecipeNow(match.recipe, match.recipe.servings)
+                    },
                     mealPlanAction = mealPlanAction,
                     onAddMissing = {
                         viewModel.addMissingToGrocery(
@@ -239,7 +284,7 @@ private fun TypedCatalogNotice(
             TipidEyebrow(text = "Local recommendation engine")
             Text(
                 text =
-                    "Typed development recipes are matched locally. The same matching engine can consume GraphQL recipes later.",
+                    "Built-in and AI-generated recipes are saved on this device and matched against your Pantry. The same engine can consume backend recipes later.",
                 style =
                     MaterialTheme.typography.bodySmall,
                 color =
@@ -258,7 +303,7 @@ private fun TypedCatalogNotice(
 }
 
 @Composable
-private fun RecommendationsContent(
+private fun RecommendationSections(
     recommendations: PantryRecipeRecommendations,
     onOpen: (String) -> Unit
 ) {
@@ -453,6 +498,9 @@ private fun RecipeDetail(
     groceryAction: RecipeGroceryActionState,
     mealPlanAction: RecipeMealPlanActionState,
     onAddMissing: () -> Unit,
+    onCookNow: () -> Unit,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
     onDismissGroceryMessage: () -> Unit,
     onPlanMeal: (
         LocalDate,
@@ -486,6 +534,11 @@ private fun RecipeDetail(
                         MaterialTheme.typography.headlineSmall
                 )
             }
+
+            RecipeHeart(
+                isFavorite = isFavorite,
+                onToggle = onToggleFavorite
+            )
 
             TextButton(onClick = onBack) {
                 Text("\u2190 Recipes")
@@ -591,6 +644,15 @@ private fun RecipeDetail(
                         modifier = Modifier.weight(1f)
                     )
                 }
+            }
+        }
+
+        if (match.canCookNow) {
+            Button(
+                onClick = onCookNow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Cook now")
             }
         }
 
@@ -1069,3 +1131,174 @@ private fun formatRecipeQuantity(
             .stripTrailingZeros()
             .toPlainString()
     }
+
+private enum class RecipeLibraryFilter(val label: String) {
+    ALL("All"),
+    READY("Ready"),
+    AI("AI"),
+    FAVORITES("Favorites")
+}
+
+private fun PantryRecipeMatch.isAiRecipe(): Boolean =
+    recipe.id.startsWith("ai-")
+
+@Composable
+private fun RecommendationsContent(
+    recommendations: PantryRecipeRecommendations,
+    favoriteIds: Set<String>,
+    onToggleFavorite: (String) -> Unit,
+    onOpen: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        RecommendationSections(
+            recommendations = recommendations,
+            onOpen = onOpen
+        )
+        RecipeLibrarySection(
+            favoriteIds = favoriteIds,
+            onToggleFavorite = onToggleFavorite,
+            recipes = recommendations.all,
+            onOpen = onOpen
+        )
+    }
+}
+
+@Composable
+private fun RecipeLibrarySection(
+    recipes: List<PantryRecipeMatch>,
+    favoriteIds: Set<String>,
+    onToggleFavorite: (String) -> Unit,
+    onOpen: (String) -> Unit
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var filterIndex by rememberSaveable { mutableStateOf(0) }
+    if (recipes.isEmpty()) return
+
+    val filters = RecipeLibraryFilter.entries
+    val activeFilter = filters[filterIndex.coerceIn(0, filters.lastIndex)]
+    val byFilter = recipes.filter { match ->
+        when (activeFilter) {
+            RecipeLibraryFilter.ALL -> true
+            RecipeLibraryFilter.READY -> match.canCookNow
+            RecipeLibraryFilter.AI -> match.isAiRecipe()
+            RecipeLibraryFilter.FAVORITES -> match.recipe.id in favoriteIds
+        }
+    }
+    val needle = query.trim().lowercase(Locale.US)
+    val visible = if (needle.isEmpty()) {
+        byFilter
+    } else {
+        byFilter.filter { match ->
+            match.recipe.name.lowercase(Locale.US).contains(needle) ||
+                match.recipe.ingredients.any {
+                    it.displayName.lowercase(Locale.US).contains(needle)
+                }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        TipidListSectionHeader(
+            title = "Recipe library",
+            count = recipes.size,
+            subtitle = "Built-in and AI recipes saved on this device"
+        )
+        TipidSearchField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = "Search recipes or ingredients"
+        )
+        TipidTabs(
+            tabs = filters.map { it.label },
+            selectedIndex = filterIndex,
+            onSelect = { filterIndex = it },
+            counts = listOf(
+                recipes.size,
+                recipes.count { it.canCookNow },
+                recipes.count { it.isAiRecipe() },
+                recipes.count { it.recipe.id in favoriteIds }
+            )
+        )
+        if (visible.isEmpty()) {
+            TipidListEmpty(
+                title = "No recipes found",
+                message = if (activeFilter == RecipeLibraryFilter.FAVORITES && needle.isEmpty()) {
+                    "Tap the heart on a recipe to save it here."
+                } else {
+                    "Try another search or filter."
+                }
+            )
+        } else {
+            TipidListGroup {
+                visible.forEachIndexed { index, match ->
+                    val tone = when {
+                        match.canCookNow -> TipidListTone.Positive
+                        match.weightedPantryCoverage >= 40 -> TipidListTone.Warning
+                        else -> TipidListTone.Neutral
+                    }
+                    TipidListItem(
+                        title = match.recipe.name,
+                        overline = match.recipe.category,
+                        supporting = match.weightedPantryCoverage.toString() + "% coverage \u00B7 " +
+                            match.recipe.servings + " servings",
+                        value = if (match.canCookNow) "Ready" else match.missingIngredientCount.toString() + " missing",
+                        tone = tone,
+                        leading = {
+                            TipidListRing(
+                                progress = match.weightedPantryCoverage / 100f,
+                                tone = tone,
+                                label = match.weightedPantryCoverage.toString()
+                            )
+                        },
+                        trailing = {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (match.isAiRecipe()) {
+                                    TipidListBadge(text = "AI", tone = TipidListTone.Accent)
+                                }
+                                RecipeHeart(
+                    isFavorite = match.recipe.id in favoriteIds,
+                    onToggle = { onToggleFavorite(match.recipe.id) }
+                )
+                TipidListChevron()
+                            }
+                        },
+                        density = TipidListDensity.Comfortable,
+                        showDivider = index < visible.lastIndex,
+                        onClick = { onOpen(match.recipe.id) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecipeHeart(
+    isFavorite: Boolean,
+    onToggle: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onToggle),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = if (isFavorite) TipidIcons.HeartFilled else TipidIcons.Heart,
+            contentDescription = if (isFavorite) {
+                "Remove from favorites"
+            } else {
+                "Add to favorites"
+            },
+            tint = if (isFavorite) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}

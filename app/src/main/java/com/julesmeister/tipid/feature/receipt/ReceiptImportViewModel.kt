@@ -177,7 +177,7 @@ class ReceiptImportViewModel @Inject constructor(
                     val id = pantryIds[index] ?: return@mapNotNull null
                     PantryItem(
                         id = id,
-                        name = item.name.trim(),
+                        name = ReceiptNameNormalizer.expand(item.name),
                         quantity = quantities[index],
                         unit = item.unit,
                         category = item.category,
@@ -204,8 +204,8 @@ class ReceiptImportViewModel @Inject constructor(
                         id = UUID.randomUUID().toString(),
                         purchaseId = purchaseId,
                         pantryItemId = pantryIds[index],
-                        name = review.name.trim(),
-                        normalizedName = review.name.trim().lowercase(),
+                        name = ReceiptNameNormalizer.expand(review.name),
+                        normalizedName = ReceiptNameNormalizer.expand(review.name).lowercase(),
                         quantity = quantities[index],
                         unit = review.unit.name,
                         category = review.category.name,
