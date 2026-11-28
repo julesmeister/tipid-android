@@ -1,4 +1,9 @@
 package com.julesmeister.tipid.feature.home
+import androidx.compose.runtime.collectAsState
+import com.julesmeister.tipid.feature.planner.MealRatingViewModel
+import com.julesmeister.tipid.feature.planner.MealQuickActions
+import com.julesmeister.tipid.feature.planner.MealReactionViewModel
+import com.julesmeister.tipid.feature.planner.RatingStars
 import com.julesmeister.tipid.ui.components.TipidSummaryStrip
 import com.julesmeister.tipid.ui.components.TipidListTone
 import com.julesmeister.tipid.ui.components.TipidListItem
@@ -16,6 +21,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -373,8 +380,36 @@ internal fun DiscoverCommunityView(
     var openMealId by rememberSaveable { mutableStateOf<String?>(null) }
     val openMeal = CommunityDemoData.meals.firstOrNull { it.id == openMealId }
     BackHandler(enabled = openMeal != null) { openMealId = null }
+    val reactionModel: MealReactionViewModel =
+        androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
+    val reactions by reactionModel.reactions.collectAsState()
+    var quickMealId by rememberSaveable { mutableStateOf<String?>(null) }
+    val quickMeal = CommunityDemoData.meals.firstOrNull { it.id == quickMealId }
+    if (quickMeal != null) {
+        val quickKey = "community:" + quickMeal.id
+        MealQuickActions(
+            title = quickMeal.title,
+            subtitle = quickMeal.category,
+            seed = quickMeal.seed,
+            reaction = reactions[quickKey],
+            onToggleFavorite = { reactionModel.toggleFavorite(quickKey, quickMeal.title) },
+            onRate = { stars, review ->
+                reactionModel.rate(quickKey, quickMeal.title, stars, review)
+                quickMealId = null
+            },
+            onClearRating = {
+                reactionModel.clearRating(quickKey)
+                quickMealId = null
+            },
+            onDismiss = { quickMealId = null }
+        )
+    }
     if (openMeal != null) {
-        CommunityMealScreen(meal = openMeal, onBack = { openMealId = null })
+        CommunityMealScreen(
+            meal = openMeal,
+            onBack = { openMealId = null },
+            onQuick = { quickMealId = openMeal.id }
+        )
         return
     }
 
@@ -427,10 +462,20 @@ internal fun DiscoverCommunityView(
             label = "communityGalleryTab"
         ) { selected ->
             when (selected) {
-                CommunityTab.MEALS -> MealsGallery(onOpenMeal = { openMealId = it })
+                CommunityTab.MEALS -> MealsGallery(
+                      onOpenMeal = { openMealId = it },
+                      onQuick = { quickMealId = it },
+                      favorites = reactions.values.filter { it.favorite }
+                          .map { it.mealKey }.toSet()
+                  )
                 CommunityTab.GROCERIES -> GroceryGallery()
                 CommunityTab.BUDGETS -> BudgetGallery()
-                CommunityTab.RATINGS -> RatingsGallery()
+                CommunityTab.RATINGS -> Column(
+                      verticalArrangement = Arrangement.spacedBy(16.dp)
+                  ) {
+                      MyKitchenRatings()
+                      RatingsGallery()
+                  }
             }
         }
 
@@ -586,7 +631,11 @@ private fun CommunityTabRail(
 }
 
 @Composable
-private fun MealsGallery(onOpenMeal: (String) -> Unit) {
+private fun MealsGallery(
+    onOpenMeal: (String) -> Unit,
+    onQuick: (String) -> Unit,
+    favorites: Set<String>
+) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GalleryHeading(
             eyebrow = "Shared meals",
@@ -604,6 +653,8 @@ private fun MealsGallery(onOpenMeal: (String) -> Unit) {
                         meal = meal,
                         selected = false,
                         onClick = { onOpenMeal(meal.id) },
+                          onLongClick = { onQuick(meal.id) },
+                          favorite = ("community:" + meal.id) in favorites,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -625,7 +676,11 @@ private fun splitIngredient(row: String): Pair<String, String?> {
 }
 
 @Composable
-private fun CommunityMealScreen(meal: DemoMeal, onBack: () -> Unit) {
+private fun CommunityMealScreen(
+    meal: DemoMeal,
+    onBack: () -> Unit,
+    onQuick: () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     val hasRecipe = meal.ingredients.isNotEmpty() || meal.steps.isNotEmpty()
     Column(
@@ -641,7 +696,10 @@ private fun CommunityMealScreen(meal: DemoMeal, onBack: () -> Unit) {
                     color = colors.onBackground
                 )
             }
-            CommunityPill(text = "Back to meals", dark = false, onClick = onBack)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  CommunityPill(text = "Rate", dark = false, onClick = onQuick)
+                  CommunityPill(text = "Back to meals", dark = false, onClick = onBack)
+              }
         }
         Box(modifier = Modifier.fillMaxWidth().height(150.dp).clip(MaterialTheme.shapes.large)) {
             TipidArtwork(modifier = Modifier.fillMaxSize(), seed = meal.seed)
@@ -710,9 +768,12 @@ private fun CommunityMealScreen(meal: DemoMeal, onBack: () -> Unit) {
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun MealGalleryCard(
     meal: DemoMeal,
     selected: Boolean,
+    favorite: Boolean = false,
+    onLongClick: () -> Unit = {},
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -721,9 +782,10 @@ private fun MealGalleryCard(
     Surface(
         modifier = modifier
             .clip(MaterialTheme.shapes.large)
-            .clickable(
+            .combinedClickable(
                 role = Role.Button,
-                onClick = onClick
+                onClick = onClick,
+                  onLongClick = onLongClick
             ),
         shape = MaterialTheme.shapes.large,
         color = colors.surface,
@@ -773,7 +835,7 @@ private fun MealGalleryCard(
                 modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                TipidEyebrow(text = meal.category)
+                TipidEyebrow(text = if (favorite) "\u2665 " + meal.category else meal.category)
 
                 Text(
                     text = meal.title,
@@ -1170,6 +1232,69 @@ private fun BudgetRangeCard(
 
             Text(
                 text = budget.note,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun MyKitchenRatings() {
+    val model: MealRatingViewModel =
+        androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
+    val mine by model.ratings.collectAsState()
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainer
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            TipidEyebrow(text = "Your kitchen")
+            if (mine.isEmpty()) {
+                Text(
+                    text = "Rate a cooked meal in Cooking History and it appears here.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant
+                )
+            } else {
+                val average = mine.map { it.stars }.average()
+                Text(
+                    text = String.format(
+                        Locale.US,
+                        "%.1f average from %d rated meals",
+                        average,
+                        mine.size
+                    ),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                mine.take(5).forEach { item ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = item.recipeName,
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            RatingStars(stars = item.stars)
+                        }
+                        val note = item.review
+                        if (note != null) {
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+            Text(
+                text = "Stored on this device. Nothing is shared until live community sharing arrives.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant
             )

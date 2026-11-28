@@ -1,4 +1,6 @@
 package com.julesmeister.tipid.di
+import com.julesmeister.tipid.data.local.cooking.CookedMealRatingDao
+import com.julesmeister.tipid.data.local.cooking.MealReactionDao
 import com.julesmeister.tipid.data.local.recipe.RecipeDao
 
 import com.julesmeister.tipid.data.local.cooking.CookingDao
@@ -44,6 +46,8 @@ object DatabaseModule {
             .addMigrations(com.julesmeister.tipid.data.local.purchase.MIGRATION_7_8)
             .addMigrations(com.julesmeister.tipid.data.local.recipe.MIGRATION_8_9)
             .addMigrations(com.julesmeister.tipid.data.local.recipe.MIGRATION_9_10)
+            .addMigrations(com.julesmeister.tipid.data.local.MIGRATION_10_11)
+            .addMigrations(com.julesmeister.tipid.data.local.MIGRATION_11_12)
             .build()
     }
 
@@ -80,4 +84,14 @@ object DatabaseModule {
     fun provideRecipeDao(
         database: TipidDatabase
     ): RecipeDao = database.recipeDao()
+
+    @Provides
+    fun provideCookedMealRatingDao(
+        database: TipidDatabase
+    ): CookedMealRatingDao = database.cookedMealRatingDao()
+
+    @Provides
+    fun provideMealReactionDao(
+        database: TipidDatabase
+    ): MealReactionDao = database.mealReactionDao()
 }

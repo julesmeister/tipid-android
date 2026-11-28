@@ -85,6 +85,7 @@ fun PlannerScreen(
     val historyState by
         historyViewModel.uiState
             .collectAsStateWithLifecycle()
+    val ratingModel: MealRatingViewModel = hiltViewModel()
     var direction by remember { mutableIntStateOf(1) }
 
     val context = LocalContext.current
@@ -217,6 +218,25 @@ fun PlannerScreen(
         )
     }
 
+    state.ratingPrompt?.let { prompt ->
+        MealRatingSheet(
+            mealName = prompt.recipeName,
+            initialStars = 0,
+            initialReview = "",
+            onSave = { stars, review ->
+                ratingModel.save(
+                    prompt.cookedMealId,
+                    prompt.recipeId,
+                    prompt.recipeName,
+                    stars,
+                    review
+                )
+                viewModel.dismissRatingPrompt()
+            },
+            onClear = null,
+            onDismiss = viewModel::dismissRatingPrompt
+        )
+    }
     state.cookingEditor?.let { editor ->
         CookMealSheet(
             editor = editor,

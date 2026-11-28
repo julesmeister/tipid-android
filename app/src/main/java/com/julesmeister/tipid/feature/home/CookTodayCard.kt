@@ -30,6 +30,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.julesmeister.tipid.feature.planner.MealQuickActions
+import com.julesmeister.tipid.feature.planner.MealReactionViewModel
 import com.julesmeister.tipid.domain.model.MealPlan
 import com.julesmeister.tipid.domain.model.MealSlot
 import com.julesmeister.tipid.ui.components.TipidArtwork
@@ -171,8 +174,31 @@ private fun CookTodayMenu(meals: List<MealPlan>) {
     val currentSlot = preferredSlot?.takeIf { it in slots } ?: slots.first()
     val totalServings = meals.sumOf { it.servings }
     val withRecipe = meals.count { it.recipeId != null }
+    val reactionModel: MealReactionViewModel = hiltViewModel()
+    val reactions by reactionModel.reactions.collectAsStateWithLifecycle()
+    var quickMeal by remember { mutableStateOf<MealPlan?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        val active = quickMeal
+        if (active != null) {
+            val quickKey = cookTodayKey(active)
+            MealQuickActions(
+                title = active.title,
+                subtitle = active.servings.toString() + " servings",
+                seed = active.title.hashCode(),
+                reaction = reactions[quickKey],
+                onToggleFavorite = { reactionModel.toggleFavorite(quickKey, active.title) },
+                onRate = { stars, review ->
+                    reactionModel.rate(quickKey, active.title, stars, review)
+                    quickMeal = null
+                },
+                onClearRating = {
+                    reactionModel.clearRating(quickKey)
+                    quickMeal = null
+                },
+                onDismiss = { quickMeal = null }
+            )
+        }
         TipidSummaryStrip(
             metrics = listOf(
                 meals.size.toString() to (if (meals.size == 1) "meal" else "meals"),
@@ -195,7 +221,12 @@ private fun CookTodayMenu(meals: List<MealPlan>) {
             TipidListGroup(title = slot.cookTodayLabel(), count = rows.size) {
                 rows.forEachIndexed { index, meal ->
                     key(meal.id) {
-                        CookTodayMealRow(meal = meal, showDivider = index < rows.lastIndex)
+                        CookTodayMealRow(
+                                meal = meal,
+                                showDivider = index < rows.lastIndex,
+                                favorite = reactions[cookTodayKey(meal)]?.favorite == true,
+                                onLongPress = { quickMeal = meal }
+                            )
                     }
                 }
             }
@@ -204,14 +235,19 @@ private fun CookTodayMenu(meals: List<MealPlan>) {
 }
 
 @Composable
-private fun CookTodayMealRow(meal: MealPlan, showDivider: Boolean) {
+private fun CookTodayMealRow(
+    meal: MealPlan,
+    showDivider: Boolean,
+    favorite: Boolean,
+    onLongPress: () -> Unit
+) {
     val hasRecipe = meal.recipeId != null
     val servings = if (meal.servings == 1) "1 serving" else "${meal.servings} servings"
     val note = meal.note.orEmpty().trim()
     val tone = if (hasRecipe) TipidListTone.Positive else TipidListTone.Neutral
     TipidListItem(
         title = meal.title,
-        overline = servings,
+        overline = if (favorite) "\u2665 " + servings else servings,
         supporting = if (note.isNotEmpty()) {
             note
         } else if (hasRecipe) {
@@ -224,7 +260,8 @@ private fun CookTodayMealRow(meal: MealPlan, showDivider: Boolean) {
             TipidListBadge(text = if (hasRecipe) "Recipe" else "No recipe", tone = tone)
         },
         density = TipidListDensity.Comfortable,
-        showDivider = showDivider
+        showDivider = showDivider,
+          onLongClick = onLongPress
     )
 }
 
@@ -234,3 +271,7 @@ private fun MealSlot.cookTodayLabel(): String = when (this) {
     MealSlot.SNACK -> "Snack"
     MealSlot.DINNER -> "Dinner"
 }
+
+private fun cookTodayKey(meal: MealPlan): String =
+    if (meal.recipeId != null) "recipe:" + meal.recipeId.toString()
+    else "plan:" + meal.id.toString()

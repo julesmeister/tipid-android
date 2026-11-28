@@ -66,7 +66,15 @@ data class CalendarUiState(
     val isSaving: Boolean = false,
     val persistenceError: String? = null,
     val cookingEditor: CookMealEditor? = null,
-    val cookingMessage: String? = null
+    val cookingMessage: String? = null,
+    val ratingPrompt: CookedRatingPrompt? = null
+)
+
+/** Offered right after a meal is cooked so it can be rated. */
+data class CookedRatingPrompt(
+    val cookedMealId: String,
+    val recipeId: String,
+    val recipeName: String
 )
 
 private data class CalendarSelectionState(
@@ -557,6 +565,10 @@ class CalendarViewModel @Inject constructor(
         }
     }
 
+    fun dismissRatingPrompt() {
+        transient.update { it.copy(ratingPrompt = null) }
+    }
+
     fun consumeCookingMessage() {
         transient.update { it.copy(cookingMessage = null) }
     }
@@ -781,6 +793,11 @@ class CalendarViewModel @Inject constructor(
                 transient.update {
                     it.copy(
                         cookingEditor = null,
+                          ratingPrompt = CookedRatingPrompt(
+                              cookingId,
+                              editor.recipeId,
+                              editor.recipeName
+                          ),
                         cookingMessage =
                             editor.recipeName +
                                 " completed." +
