@@ -79,7 +79,8 @@ internal fun CalendarHeader(
     onNext: () -> Unit,
     onToday: () -> Unit,
     modifier: Modifier = Modifier,
-    titleStyle: TextStyle? = null
+    titleStyle: TextStyle? = null,
+    badge: (@Composable () -> Unit)? = null
 ) {
     TipidContextHeader(
         title = rangeTitle,
@@ -92,6 +93,7 @@ internal fun CalendarHeader(
         onReset = onToday,
         titleStyleOverride = titleStyle,
         titleTransition = { calendarSlide(direction) },
+        badge = badge,
         modifier = modifier
     )
 }

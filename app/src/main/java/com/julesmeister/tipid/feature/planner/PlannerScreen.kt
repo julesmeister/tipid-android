@@ -1,4 +1,11 @@
 package com.julesmeister.tipid.feature.planner
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import android.widget.Toast
+import android.content.ClipboardManager
+import android.content.ClipData
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
@@ -46,7 +53,9 @@ private class CalendarScreenActions(
     val onAdd: (CalendarMealSlot) -> Unit,
     val onOpenMeal: (CalendarPlannedMeal) -> Unit,
     val onOpenDay: (LocalDate) -> Unit,
-    val onPlan: (PantryItem) -> Unit
+    val onPlan: (PantryItem) -> Unit,
+    val onCopy: (CalendarAiScope) -> Unit,
+    val onPaste: (CalendarAiScope) -> Unit
 )
 
 /**
@@ -78,6 +87,31 @@ fun PlannerScreen(
             .collectAsStateWithLifecycle()
     var direction by remember { mutableIntStateOf(1) }
 
+    val context = LocalContext.current
+    val aiScope = rememberCoroutineScope()
+    var aiPaste by remember { mutableStateOf<CalendarAiScope?>(null) }
+    var aiClipboard by remember { mutableStateOf("") }
+    val copyPlan: (CalendarAiScope) -> Unit = { target ->
+        aiScope.launch {
+            val items = viewModel.onHandIngredients()
+            val dates = if (target == CalendarAiScope.WEEK) CalendarLogic.weekDays(state.selectedDate) else listOf(state.selectedDate)
+            if (items.isEmpty()) {
+                Toast.makeText(context, "No unexpired ingredients on hand to plan with.", Toast.LENGTH_LONG).show()
+            } else {
+                val prompt = CalendarAiPlan.prompt(items, dates, state.today)
+                context.getSystemService(ClipboardManager::class.java)
+                    ?.setPrimaryClip(ClipData.newPlainText("Tipid meal plan prompt", prompt))
+                Toast.makeText(context, "Prompt copied with " + items.size + " ingredients. Paste it into an AI chat.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val pastePlan: (CalendarAiScope) -> Unit = { target ->
+        val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
+        val clipText = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text?.toString().orEmpty() else ""
+        aiClipboard = if (clipText.contains(CalendarAiPlan.HEADER, ignoreCase = true)) clipText else ""
+        aiPaste = target
+    }
+
     val actions = CalendarScreenActions(
         onPrevious = { direction = -1; viewModel.shift(-1) },
         onNext = { direction = 1; viewModel.shift(1) },
@@ -102,7 +136,9 @@ fun PlannerScreen(
                 state.meals.none { it.date == state.selectedDate && it.slot == candidate }
             } ?: CalendarMealSlot.DINNER
             viewModel.openNewMeal(state.selectedDate, slot, item.name)
-        }
+        },
+        onCopy = copyPlan,
+        onPaste = pastePlan
     )
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -129,6 +165,24 @@ fun PlannerScreen(
                 )
             }
         }
+    }
+
+    aiPaste?.let { target ->
+        val aiDates = if (target == CalendarAiScope.WEEK) CalendarLogic.weekDays(state.selectedDate) else listOf(state.selectedDate)
+        CalendarAiPasteSheet(
+            target = target,
+            dates = aiDates,
+            initialText = aiClipboard,
+            existing = state.meals,
+            onAdd = { meals ->
+                aiPaste = null
+                viewModel.importPlannedMeals(meals) { count ->
+                    val message = if (count == 0) "No meals were added." else if (count == 1) "Added 1 meal to your calendar." else "Added " + count + " meals to your calendar."
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                }
+            },
+            onDismiss = { aiPaste = null }
+        )
     }
 
     state.editor?.let { editor ->
@@ -206,6 +260,7 @@ private fun PhoneCalendar(
                 onPrevious = actions.onPrevious,
                 onNext = actions.onNext,
                 onToday = actions.onToday,
+                badge = if (state.viewMode == CalendarViewMode.WEEK) calendarAiBadge({ actions.onCopy(CalendarAiScope.WEEK) }, { actions.onPaste(CalendarAiScope.WEEK) }) else null,
                 modifier = Modifier.calendarEntrance("calendar-header", 0)
             )
             CalendarViewModeSelector(
@@ -234,7 +289,7 @@ private fun PhoneCalendar(
                                 today = state.today,
                                 meals = meals,
                                 onAdd = actions.onAdd,
-                                onOpen = actions.onOpenMeal
+                                onOpen = actions.onOpenMeal, onCopy = { actions.onCopy(CalendarAiScope.DAY) }, onPaste = { actions.onPaste(CalendarAiScope.DAY) }
                             )
                         }
 
@@ -270,7 +325,7 @@ private fun PhoneCalendar(
                                 today = state.today,
                                 meals = meals,
                                 onAdd = actions.onAdd,
-                                onOpen = actions.onOpenMeal
+                                onOpen = actions.onOpenMeal, onCopy = { actions.onCopy(CalendarAiScope.DAY) }, onPaste = { actions.onPaste(CalendarAiScope.DAY) }
                             )
                         }
                     }
@@ -321,6 +376,7 @@ private fun TabletCalendar(
                 onNext = actions.onNext,
                 onToday = actions.onToday,
                 titleStyle = MaterialTheme.typography.headlineMedium,
+                badge = if (state.viewMode == CalendarViewMode.WEEK) calendarAiBadge({ actions.onCopy(CalendarAiScope.WEEK) }, { actions.onPaste(CalendarAiScope.WEEK) }) else null,
                 modifier = Modifier.calendarEntrance("tablet-header", 0)
             )
             CalendarViewModeSelector(
@@ -403,7 +459,7 @@ private fun TabletCalendar(
                             today = state.today,
                             meals = meals,
                             onAdd = actions.onAdd,
-                            onOpen = actions.onOpenMeal
+                            onOpen = actions.onOpenMeal, onCopy = { actions.onCopy(CalendarAiScope.DAY) }, onPaste = { actions.onPaste(CalendarAiScope.DAY) }
                         )
                     }
                 }

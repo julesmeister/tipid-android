@@ -1,4 +1,5 @@
 package com.julesmeister.tipid.feature.planner
+import kotlinx.coroutines.flow.first
 
 import java.util.Locale
 import com.julesmeister.tipid.feature.home.PantryRecipeMatchingLogic
@@ -734,6 +735,54 @@ class CalendarViewModel @Inject constructor(
             }
         }
     }
+    /** Pantry items that still have stock and have not expired, soonest expiry first. */
+    internal suspend fun onHandIngredients(): List<PantryItem> {
+        val items = pantryRepository.observeAll().first()
+        return items
+            .filter { item ->
+                val expiry = item.expiryDate
+                item.quantity > 0.0 && (expiry == null || !expiry.isBefore(today))
+            }
+            .sortedWith(
+                compareBy<PantryItem> { it.expiryDate?.toEpochDay() ?: Long.MAX_VALUE }
+                    .thenBy { it.name.lowercase(Locale.US) }
+            )
+    }
+
+    /** Saves meals produced by an AI plan and reports how many were saved. */
+    internal fun importPlannedMeals(meals: List<CalendarAiMeal>, onDone: (Int) -> Unit) {
+        if (meals.isEmpty()) {
+            onDone(0)
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val now = clock.instant()
+                var saved = 0
+                for (meal in meals) {
+                    mealPlanRepository.upsert(
+                        MealPlan(
+                            id = UUID.randomUUID().toString(),
+                            date = meal.date,
+                            slot = meal.slot.toDomain(),
+                            title = meal.title.trim(),
+                            servings = CalendarLogic.clampServings(meal.servings),
+                            note = meal.note?.trim()?.takeIf { value -> value.isNotEmpty() },
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    )
+                    saved++
+                }
+                transient.update { it.copy(persistenceError = null) }
+                onDone(saved)
+            } catch (exception: Exception) {
+                transient.update { it.copy(persistenceError = exception.message ?: "Meals could not be saved.") }
+                onDone(0)
+            }
+        }
+    }
+
     fun removeMeal(
         id: String
     ) {

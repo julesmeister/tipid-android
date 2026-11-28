@@ -118,6 +118,38 @@ object TipidIcons {
         }
     }
 
+    val Copy: ImageVector by lazy {
+        outlinedIcon("Copy") {
+            moveTo(8f, 8f)
+            lineTo(19f, 8f)
+            lineTo(19f, 20f)
+            lineTo(8f, 20f)
+            close()
+            moveTo(5f, 16f)
+            lineTo(5f, 4f)
+            lineTo(15f, 4f)
+        }
+    }
+
+    val Paste: ImageVector by lazy {
+        outlinedIcon("Paste") {
+            moveTo(6f, 5.5f)
+            lineTo(18f, 5.5f)
+            lineTo(18f, 20f)
+            lineTo(6f, 20f)
+            close()
+            moveTo(9f, 3.5f)
+            lineTo(15f, 3.5f)
+            lineTo(15f, 7.5f)
+            lineTo(9f, 7.5f)
+            close()
+            moveTo(9f, 12f)
+            lineTo(15f, 12f)
+            moveTo(9f, 15.5f)
+            lineTo(13f, 15.5f)
+        }
+    }
+
     val ChevronRight: ImageVector by lazy {
         outlinedIcon("ChevronRight") {
             moveTo(9.5f, 6f)

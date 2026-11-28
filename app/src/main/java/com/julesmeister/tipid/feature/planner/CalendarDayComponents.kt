@@ -58,6 +58,8 @@ internal fun CalendarDayAgenda(
     meals: List<CalendarPlannedMeal>,
     onAdd: (CalendarMealSlot) -> Unit,
     onOpen: (CalendarPlannedMeal) -> Unit,
+    onCopy: (() -> Unit)? = null,
+    onPaste: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val dayMeals = CalendarLogic.mealsOn(meals, date)
@@ -68,13 +70,18 @@ internal fun CalendarDayAgenda(
             .animateContentSize(tween(CalendarMotion.STANDARD, easing = FastOutSlowInEasing)),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            TipidEyebrow(text = CalendarLogic.dateLine(date))
-            Text(
-                text = CalendarLogic.relativeDayTitle(date, today),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                TipidEyebrow(text = CalendarLogic.dateLine(date))
+                Text(
+                    text = CalendarLogic.relativeDayTitle(date, today),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            if (onCopy != null && onPaste != null) {
+                CalendarAiControls(onCopy = onCopy, onPaste = onPaste)
+            }
         }
         CalendarCoverageBar(filled = CalendarLogic.filledSlots(meals, date))
         Column {

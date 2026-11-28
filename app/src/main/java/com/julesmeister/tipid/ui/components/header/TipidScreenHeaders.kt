@@ -226,6 +226,7 @@ fun TipidContextHeader(
     size: TipidHeaderSize = TipidHeaderSize.Display,
     titleStyleOverride: TextStyle? = null,
     titleTransition: (AnimatedContentTransitionScope<String>.() -> ContentTransform)? = null,
+    badge: (@Composable () -> Unit)? = null,
     below: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
@@ -239,6 +240,7 @@ fun TipidContextHeader(
         supporting = supporting,
         size = size,
         below = below,
+        badge = badge,
         animateText = false,
         titleContent = { style ->
             AnimatedContent(

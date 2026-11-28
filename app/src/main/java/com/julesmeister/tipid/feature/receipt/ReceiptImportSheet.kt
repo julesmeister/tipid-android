@@ -1,4 +1,13 @@
 package com.julesmeister.tipid.feature.receipt
+import com.julesmeister.tipid.ui.components.TipidFormField
+import com.julesmeister.tipid.ui.components.TipidFormStepper
+import com.julesmeister.tipid.ui.components.TipidFormOptions
+import com.julesmeister.tipid.ui.components.TipidFormSection
+import com.julesmeister.tipid.ui.components.TipidFormValueRow
+import com.julesmeister.tipid.feature.pantry.PantryFormLogic
+import com.julesmeister.tipid.feature.home.DiscoverLogic
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.julesmeister.tipid.ui.components.TipidSwitch
 import com.julesmeister.tipid.ui.components.TipidSummaryStrip
 import com.julesmeister.tipid.ui.components.TipidListTone
@@ -567,85 +576,46 @@ private fun ReviewStep(
         mutableStateOf(draft.declaredTotal?.toPlainString().orEmpty())
     }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outlineVariant),
-        shadowElevation = 0.dp
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SoftInput(
-                    value = storeText,
-                    onValueChange = {
-                        storeText = it
-                        viewModel.updateStore(it)
-                    },
-                    label = "Store",
-                    enabled = enabled,
-                    modifier = Modifier.weight(1f)
-                )
-                SoftInput(
-                    value = totalText,
-                    onValueChange = {
-                        totalText = it
-                        viewModel.updateTotal(it)
-                    },
-                    label = "Receipt total",
-                    enabled = enabled,
-                    keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier.width(118.dp)
-                )
-            }
+    TipidFormField(
+        value = storeText,
+        onValueChange = {
+            storeText = it
+            viewModel.updateStore(it)
+        },
+        label = "Store",
+        placeholder = "e.g. SM Supermarket",
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Words,
+            imeAction = ImeAction.Next
+        )
+    )
 
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.medium)
-                    .clickable(enabled = enabled, role = Role.Button, onClick = onEditPurchaseDate),
-                shape = MaterialTheme.shapes.medium,
-                color = colors.surfaceContainer
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        TipidEyebrow(text = "Purchased")
-                        Text(
-                            text = purchaseDate.format(dateFormat),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.onSurface
-                        )
-                        Text(
-                            text = when {
-                                state.isManual -> "Applies to every item on this purchase"
-                                draft.date != null -> "From receipt \u00B7 applies to every item"
-                                else -> "Not found on receipt \u00B7 defaults to today"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant
-                        )
-                    }
-                    Text(
-                        text = "Change",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (enabled) colors.onSurface else colors.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
+    TipidFormValueRow(
+        label = "Purchased",
+        value = purchaseDate.format(dateFormat),
+        supporting = when {
+            state.isManual -> "Applies to every item on this purchase"
+            draft.date != null -> "From receipt \u00B7 applies to every item"
+            else -> "Not found on receipt \u00B7 defaults to today"
+        },
+        actionLabel = "Change",
+        enabled = enabled,
+        onClick = onEditPurchaseDate
+    )
+
+    TipidFormField(
+        value = totalText,
+        onValueChange = {
+            totalText = it
+            viewModel.updateTotal(it)
+        },
+        label = "Receipt total",
+        placeholder = "0.00",
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Decimal,
+            imeAction = ImeAction.Done
+        )
+    )
 
     TipidSummaryStrip(
         metrics = listOf(
@@ -713,12 +683,27 @@ private fun ReviewStep(
         }
     }
 
-    OutlinedButton(
-        onClick = viewModel::addItem,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth()
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .clickable(enabled = enabled, role = Role.Button, onClick = viewModel::addItem),
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainer
     ) {
-        Text("+ Add another item")
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "+  Add another item",
+                style = MaterialTheme.typography.labelLarge,
+                color = if (enabled) colors.onSurface else colors.onSurfaceVariant
+            )
+        }
     }
 
     Text(
@@ -760,16 +745,11 @@ private fun ReviewItemCard(
         label = "reviewItemChevron"
     )
     var priceText by remember(item.key) { mutableStateOf(item.price?.toPlainString().orEmpty()) }
+    val step = PantryFormLogic.stepFor(item.unit.name)
+    val unitLabel = DiscoverLogic.formatUnit(item.unit.name)
     val expiryDate = item.expiresInDays?.let(purchaseDate::plusDays)
     val missingCategory = item.category == ReceiptTextParser.fallbackCategory()
-    val unitLabel = item.unit.name.lowercase(Locale.US).replace('_', ' ')
-    val expiryOptions = listOf(
-        null to "No expiry",
-        3L to "3 days",
-        7L to "1 week",
-        14L to "2 weeks",
-        30L to "1 month"
-    )
+    val expiryOptions = (listOf<Long?>(null, 3L, 7L, 14L, 30L) + listOfNotNull(item.expiresInDays)).distinct()
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -840,98 +820,70 @@ private fun ReviewItemCard(
 
             if (expanded) {
                 Column(
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    SoftInput(
+                    TipidFormField(
                         value = item.name,
                         onValueChange = { viewModel.updateName(item.key, it) },
                         label = "Item",
-                        enabled = enabled,
-                        modifier = Modifier.fillMaxWidth()
+                        placeholder = "e.g. Eggs",
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next
+                        )
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SoftInput(
-                            value = item.quantityText,
-                            onValueChange = { viewModel.updateQuantity(item.key, it) },
-                            label = "Quantity",
-                            enabled = enabled,
-                            keyboardType = KeyboardType.Decimal,
-                            modifier = Modifier.weight(1f)
-                        )
-                        SoftInput(
-                            value = priceText,
-                            onValueChange = {
-                                priceText = it
-                                viewModel.updatePrice(item.key, it)
-                            },
-                            label = "Line price",
-                            enabled = enabled,
-                            keyboardType = KeyboardType.Decimal,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    TipidFormStepper(
+                        value = item.quantityText,
+                        onValueChange = { viewModel.updateQuantity(item.key, PantryFormLogic.sanitizeQuantityInput(it)) },
+                        unitLabel = unitLabel,
+                        onDecrement = { viewModel.updateQuantity(item.key, PantryFormLogic.adjust(item.quantityText, -step)) },
+                        onIncrement = { viewModel.updateQuantity(item.key, PantryFormLogic.adjust(item.quantityText, step)) }
+                    )
 
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ChoicePill(
-                            selected = item.unit,
-                            values = PantryUnit.entries,
-                            label = { it.name.lowercase(Locale.US).replace('_', ' ') },
-                            enabled = enabled,
-                            onSelect = { viewModel.setUnit(item.key, it) }
-                        )
-                        ChoicePill(
-                            selected = item.category,
-                            values = PantryCategory.entries,
-                            label = { it.displayName },
-                            enabled = enabled,
-                            onSelect = { viewModel.setCategory(item.key, it) }
-                        )
-                    }
+                    TipidFormOptions(
+                        title = "Unit",
+                        options = PantryUnit.entries,
+                        selected = item.unit,
+                        label = { DiscoverLogic.formatUnit(it.name) },
+                        onSelect = { viewModel.setUnit(item.key, it) }
+                    )
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(colors.surfaceContainer)
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    TipidFormOptions(
+                        title = "Category",
+                        options = PantryCategory.entries,
+                        selected = item.category,
+                        label = { it.displayName },
+                        onSelect = { viewModel.setCategory(item.key, it) }
+                    )
+
+                    TipidFormField(
+                        value = priceText,
+                        onValueChange = {
+                            priceText = it
+                            viewModel.updatePrice(item.key, it)
+                        },
+                        label = "Line price",
+                        placeholder = "0.00",
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Done
+                        )
+                    )
+
+                    TipidFormSection(
+                        title = "Freshness",
+                        caption = expiryDate?.let { "Estimated expiry ${PantryLogic.formatDate(it)}" }
+                            ?: "No expiry set for this item."
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                TipidEyebrow(text = "Freshness")
-                                Text(
-                                    text = expiryDate?.let { "Estimated expiry ${PantryLogic.formatDate(it)}" }
-                                        ?: "No expiry set",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = colors.onSurface
-                                )
-                            }
-                            Text(
-                                text = item.expiresInDays?.let { if (it == 1L) "1 day" else "$it days" } ?: "None",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.onSurface
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            expiryOptions.forEach { option ->
-                                Pill(
-                                    text = option.second,
-                                    enabled = enabled,
-                                    emphasized = item.expiresInDays == option.first,
-                                    onClick = { viewModel.updateExpiry(key = item.key, expiresInDays = option.first) }
-                                )
-                            }
-                        }
+                        TipidFormOptions<Long?>(
+                            title = "Expires in",
+                            options = expiryOptions,
+                            selected = item.expiresInDays,
+                            label = { receiptExpiryLabel(it) },
+                            onSelect = { viewModel.updateExpiry(key = item.key, expiresInDays = it) }
+                        )
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -956,6 +908,17 @@ private fun ReviewItemCard(
         }
     }
 }
+
+private fun receiptExpiryLabel(days: Long?): String =
+    when (days) {
+        null -> "No expiry"
+        1L -> "1 day"
+        7L -> "1 week"
+        14L -> "2 weeks"
+        30L -> "1 month"
+        else -> "$days days"
+    }
+
 @Composable
 private fun SoftInput(
     value: String,
