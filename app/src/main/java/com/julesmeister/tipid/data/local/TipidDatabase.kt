@@ -1,4 +1,8 @@
 package com.julesmeister.tipid.data.local
+import com.julesmeister.tipid.data.local.recipe.RecipeStepEntity
+import com.julesmeister.tipid.data.local.recipe.RecipeIngredientEntity
+import com.julesmeister.tipid.data.local.recipe.RecipeEntity
+import com.julesmeister.tipid.data.local.recipe.RecipeDao
 import com.julesmeister.tipid.data.local.purchase.PurchaseSyncOutboxDao
 import com.julesmeister.tipid.data.local.purchase.PurchaseSyncOutboxEntity
 
@@ -28,9 +32,12 @@ import com.julesmeister.tipid.data.local.purchase.PurchaseItemEntity
         PriceObservationEntity::class,
         CookedMealEntity::class,
         PantryConsumptionEntity::class,
-        PurchaseSyncOutboxEntity::class
+        PurchaseSyncOutboxEntity::class,
+        RecipeEntity::class,
+        RecipeIngredientEntity::class,
+        RecipeStepEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class TipidDatabase : RoomDatabase() {
@@ -49,4 +56,6 @@ abstract class TipidDatabase : RoomDatabase() {
     abstract fun mealPlanDao(): MealPlanDao
 
     abstract fun cookingDao(): CookingDao
+
+    abstract fun recipeDao(): RecipeDao
 }

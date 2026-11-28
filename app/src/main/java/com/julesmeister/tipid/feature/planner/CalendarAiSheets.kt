@@ -84,7 +84,7 @@ internal fun CalendarAiPasteSheet(
             )
 
             Text(
-                text = "Tap Copy to get a prompt with your on-hand ingredients, give it to an AI chat, then paste its answer here.",
+                text = "Tap Copy to get a prompt with your on-hand ingredients, give it to an AI chat, then paste its answer here. Meals with a recipe can be cooked from the Calendar.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant
             )
@@ -193,6 +193,7 @@ internal fun CalendarAiPasteSheet(
                             value = meal.slot.label,
                             trailing = {
                                 if (duplicate) TipidListBadge(text = "Already planned", tone = TipidListTone.Warning)
+                                else if (meal.recipe != null) TipidListBadge(text = "Recipe \u00B7 " + meal.recipe.ingredients.size + " items", tone = TipidListTone.Positive)
                             },
                             enabled = !duplicate,
                             density = TipidListDensity.Compact,

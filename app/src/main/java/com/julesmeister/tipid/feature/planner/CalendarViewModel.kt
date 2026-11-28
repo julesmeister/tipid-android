@@ -1,4 +1,9 @@
 package com.julesmeister.tipid.feature.planner
+import com.julesmeister.tipid.feature.home.PantryRecipe
+import com.julesmeister.tipid.domain.repository.RecipeSource
+import com.julesmeister.tipid.domain.repository.RecipeRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import android.content.Context
 import kotlinx.coroutines.flow.first
 
 import java.util.Locale
@@ -77,8 +82,27 @@ private data class CalendarPersistentContent(
 class CalendarViewModel @Inject constructor(
     private val mealPlanRepository: MealPlanRepository,
     private val pantryRepository: PantryRepository,
-    private val database: TipidDatabase
+    private val database: TipidDatabase,
+    private val recipeRepository: RecipeRepository,
+    @ApplicationContext private val appContext: Context
 ) : ViewModel() {
+
+    private val storedRecipes =
+        recipeRepository.observeAll().stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = emptyList<PantryRecipe>()
+        )
+
+    init {
+        viewModelScope.launch {
+            runCatching {
+                val pending = CalendarAiRecipeStore.current(appContext)
+                recipeRepository.ensureSeeded(pending)
+                if (pending.isNotEmpty()) CalendarAiRecipeStore.clear(appContext)
+            }
+        }
+    }
 
     private val clock: Clock =
         Clock.systemDefaultZone()
@@ -231,14 +255,15 @@ class CalendarViewModel @Inject constructor(
         meals: List<CalendarPlannedMeal>,
         today: LocalDate
     ): Flow<Map<String, CalendarLiveReadiness>> =
-        pantryRepository.observeAll().map { pantryItems ->
+        combine(pantryRepository.observeAll(), recipeRepository.observeAll()) { pantryItems, storedList ->
             buildMap {
                 for (meal in meals) {
                     val readiness = CalendarLiveReadinessLogic.resolve(
                         recipeId = meal.recipeId,
                         plannedServings = meal.servings,
                         pantryItems = pantryItems,
-                        today = today
+                        today = today,
+                        recipes = (storedList + DevelopmentRecipeCatalog.recipes).distinctBy { it.id }
                     )
                     if (readiness != null) put(meal.id, readiness)
                 }
@@ -408,7 +433,7 @@ class CalendarViewModel @Inject constructor(
     ) {
         val recipeId = meal.recipeId ?: return
         val recipe =
-            DevelopmentRecipeCatalog.recipes
+            (storedRecipes.value + DevelopmentRecipeCatalog.recipes)
                 .firstOrNull {
                     it.id == recipeId
                 } ?: return
@@ -759,6 +784,8 @@ class CalendarViewModel @Inject constructor(
             try {
                 val now = clock.instant()
                 var saved = 0
+                database.withTransaction {
+                recipeRepository.upsertAll(meals.mapNotNull { it.recipe }, RecipeSource.AI)
                 for (meal in meals) {
                     mealPlanRepository.upsert(
                         MealPlan(
@@ -768,11 +795,13 @@ class CalendarViewModel @Inject constructor(
                             title = meal.title.trim(),
                             servings = CalendarLogic.clampServings(meal.servings),
                             note = meal.note?.trim()?.takeIf { value -> value.isNotEmpty() },
+                            recipeId = meal.recipe?.id,
                             createdAt = now,
                             updatedAt = now
                         )
                     )
                     saved++
+                }
                 }
                 transient.update { it.copy(persistenceError = null) }
                 onDone(saved)

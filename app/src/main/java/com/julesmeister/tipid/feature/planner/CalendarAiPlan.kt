@@ -1,7 +1,11 @@
 package com.julesmeister.tipid.feature.planner
 
 import com.julesmeister.tipid.domain.model.PantryItem
+import com.julesmeister.tipid.domain.model.PantryUnit
 import com.julesmeister.tipid.feature.home.DiscoverLogic
+import com.julesmeister.tipid.feature.home.PantryRecipe
+import com.julesmeister.tipid.feature.home.PantryRecipeIngredient
+import com.julesmeister.tipid.feature.home.PantryRecipeMatchingLogic
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -15,7 +19,8 @@ internal data class CalendarAiMeal(
     val slot: CalendarMealSlot,
     val title: String,
     val servings: Int,
-    val note: String?
+    val note: String?,
+    val recipe: PantryRecipe? = null
 )
 
 internal data class CalendarAiIssue(val line: Int, val message: String)
@@ -25,18 +30,28 @@ internal data class CalendarAiParseResult(
     val issues: List<CalendarAiIssue>
 )
 
-/** Builds the AI prompt from on-hand ingredients and reads the AI answer back. */
+private class CalendarAiRecipeDraft(val name: String, val line: Int) {
+    var servings: Int? = null
+    val ingredients = mutableListOf<PantryRecipeIngredient>()
+    val steps = mutableListOf<String>()
+}
+
+/** Builds the AI prompt from on-hand ingredients and reads the meal plan and recipes back. */
 internal object CalendarAiPlan {
     const val HEADER = "TIPID MEAL PLAN v1"
-    private const val MAX_TEXT = 24000
+    private const val MAX_TEXT = 48000
     private const val MAX_MEALS = 60
     private const val MAX_INGREDIENTS = 80
     private const val NOTE_LIMIT = 80
+    private const val STEP_LIMIT = 200
+    private const val MAX_RECIPE_INGREDIENTS = 25
+    private const val MAX_STEPS = 15
     private val datePattern = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
     fun prompt(items: List<PantryItem>, dates: List<LocalDate>, today: LocalDate, servings: Int = 2): String {
         val lines = mutableListOf<String>()
         val sampleDate = dates.firstOrNull() ?: today
+        val unitNames = PantryUnit.entries.joinToString(", ") { it.name }
         lines.add("You are a meal planner for a home cook.")
         lines.add("Plan meals using ONLY the ingredients on hand listed below, plus basic staples such as salt, pepper, cooking oil, water and sugar.")
         lines.add("Do not add other ingredients. Do not use anything that is not listed.")
@@ -61,12 +76,27 @@ internal object CalendarAiPlan {
         lines.add("- Across ALL meals, never use more of an ingredient than is on hand. Subtract what earlier meals already use.")
         lines.add("- Use ingredients that expire soonest first.")
         lines.add("- Leave a slot out if nothing sensible can be made.")
-        lines.add("- Meal names under 60 characters. Notes under 80 characters. Never use the pipe character inside a name or note.")
+        lines.add("- Meal names under 60 characters. Notes under 80 characters. Never use the pipe character inside a name, note or step.")
+        lines.add("- After all meal lines, write one RECIPE block for every meal, scaled to that meal SERVINGS.")
+        lines.add("- The RECIPE name must match the MEAL name exactly.")
+        lines.add("- In recipes, write on-hand ingredient names exactly as they appear in the list above.")
+        lines.add("- Ingredient quantity is a plain number with a decimal point. Unit is one of: " + unitNames + ".")
+        lines.add("- Mark staples that are not in the list, such as salt or cooking oil, by adding | OPTIONAL at the end.")
+        lines.add("- Write 3 to 8 short steps per recipe.")
         lines.add("")
         lines.add("Output plain text only. No markdown and no explanations. Use exactly this format:")
         lines.add(HEADER)
         lines.add("DATE | SLOT | MEAL | SERVINGS | NOTE")
         lines.add(sampleDate.toString() + " | DINNER | Garlic fried rice with egg | " + servings + " | Uses 300 g rice and 2 eggs")
+        lines.add("RECIPE: Garlic fried rice with egg")
+        lines.add("SERVINGS: " + servings)
+        lines.add("INGREDIENT: Rice | 300 | GRAM")
+        lines.add("INGREDIENT: Eggs | 2 | PIECE")
+        lines.add("INGREDIENT: Cooking oil | 15 | MILLILITER | OPTIONAL")
+        lines.add("STEP: Toast sliced garlic in the oil until golden.")
+        lines.add("STEP: Add the rice and toss until hot.")
+        lines.add("STEP: Push the rice aside, scramble the eggs, then mix everything together.")
+        lines.add("END RECIPE")
         lines.add("END")
         return lines.joinToString("\n")
     }
@@ -77,12 +107,43 @@ internal object CalendarAiPlan {
         }
         val meals = mutableListOf<CalendarAiMeal>()
         val issues = mutableListOf<CalendarAiIssue>()
+        val drafts = mutableListOf<CalendarAiRecipeDraft>()
+        var current: CalendarAiRecipeDraft? = null
         val rows = text.removePrefix("\uFEFF").lines()
         for ((index, source) in rows.withIndex()) {
             val number = index + 1
             val line = source.trim().removePrefix("- ").removePrefix("* ").trim()
             if (line.isEmpty() || line.startsWith("\u0060")) continue
             val upper = line.uppercase(Locale.ROOT)
+            if (upper.startsWith("RECIPE:")) {
+                current?.let { drafts.add(it) }
+                current = CalendarAiRecipeDraft(line.substringAfter(":").trim(), number)
+                continue
+            }
+            val draft = current
+            if (draft != null) {
+                var handled = true
+                when {
+                    upper == "END RECIPE" || upper == "END" -> {
+                        drafts.add(draft)
+                        current = null
+                    }
+                    upper.startsWith("SERVINGS:") ->
+                        draft.servings = line.substringAfter(":").trim().takeWhile { it.isDigit() }.toIntOrNull()
+                    upper.startsWith("INGREDIENT:") ->
+                        addIngredient(line.substringAfter(":"), number, draft, issues)
+                    upper.startsWith("STEP:") -> {
+                        val step = line.substringAfter(":").trim()
+                        if (step.isNotEmpty() && draft.steps.size < MAX_STEPS) draft.steps.add(step.take(STEP_LIMIT))
+                    }
+                    else -> {
+                        drafts.add(draft)
+                        current = null
+                        handled = false
+                    }
+                }
+                if (handled) continue
+            }
             if (upper == "END" || upper.startsWith("TIPID MEAL PLAN")) continue
             if (!line.contains("|")) continue
             val parts = line.split("|").map { it.trim() }
@@ -130,11 +191,89 @@ internal object CalendarAiPlan {
             }
             meals.add(CalendarAiMeal(date, slot, title, servings, note))
         }
+        current?.let { drafts.add(it) }
+        val recipes = linkedMapOf<String, PantryRecipe>()
+        for (draft in drafts) {
+            val recipe = buildRecipe(draft, issues) ?: continue
+            recipes[draft.name.trim().lowercase(Locale.ROOT)] = recipe
+        }
         if (meals.isEmpty() && issues.isEmpty()) {
             issues.add(CalendarAiIssue(0, "No meal lines found. Use DATE | SLOT | MEAL | SERVINGS | NOTE."))
         }
-        val sorted = meals.sortedWith(compareBy<CalendarAiMeal> { it.date }.thenBy { it.slot.ordinal })
+        val linked = meals.map { it.copy(recipe = recipes[it.title.lowercase(Locale.ROOT)]) }
+        val sorted = linked.sortedWith(compareBy<CalendarAiMeal> { it.date }.thenBy { it.slot.ordinal })
         return CalendarAiParseResult(sorted, issues)
+    }
+
+    private fun addIngredient(
+        text: String,
+        line: Int,
+        draft: CalendarAiRecipeDraft,
+        issues: MutableList<CalendarAiIssue>
+    ) {
+        val parts = text.split("|").map { it.trim() }
+        val name = parts.getOrNull(0).orEmpty()
+        val quantity = parts.getOrNull(1)?.replace(",", ".")?.toDoubleOrNull()
+        val unit = resolveUnit(parts.getOrNull(2))
+        if (name.isEmpty() || name.length > 80 || quantity == null || !quantity.isFinite() || quantity <= 0.0 || unit == null) {
+            issues.add(CalendarAiIssue(line, draft.name + ": use INGREDIENT: name | quantity | unit."))
+            return
+        }
+        if (draft.ingredients.size >= MAX_RECIPE_INGREDIENTS) return
+        val optional = parts.drop(3).any { it.equals("OPTIONAL", ignoreCase = true) }
+        draft.ingredients.add(
+            PantryRecipeIngredient(
+                productKey = PantryRecipeMatchingLogic.normalizeName(name),
+                displayName = name,
+                quantity = quantity,
+                unit = unit,
+                optional = optional
+            )
+        )
+    }
+
+    private fun buildRecipe(
+        draft: CalendarAiRecipeDraft,
+        issues: MutableList<CalendarAiIssue>
+    ): PantryRecipe? {
+        val name = draft.name.trim()
+        if (name.isEmpty()) {
+            issues.add(CalendarAiIssue(draft.line, "A recipe is missing its name, so it was skipped."))
+            return null
+        }
+        if (draft.ingredients.isEmpty()) {
+            issues.add(CalendarAiIssue(draft.line, name + ": recipe has no ingredients, so it was skipped."))
+            return null
+        }
+        val servings = CalendarLogic.clampServings(draft.servings ?: 2)
+        val fingerprint = (
+            name.lowercase(Locale.ROOT) + "|" + servings + "|" +
+                draft.ingredients.joinToString(";") { it.productKey + ":" + it.quantity + ":" + it.unit.name }
+            ).hashCode()
+        val slug = PantryRecipeMatchingLogic.normalizeName(name).replace(" ", "-").take(40)
+        return PantryRecipe(
+            id = "ai-" + slug + "-" + Integer.toHexString(fingerprint),
+            name = name.take(60),
+            category = "AI suggestion",
+            servings = servings,
+            artworkSeed = fingerprint and 0xFF,
+            ingredients = draft.ingredients.toList(),
+            steps = if (draft.steps.isEmpty()) listOf("Cook the ingredients together until done.") else draft.steps.toList()
+        )
+    }
+
+    private fun resolveUnit(text: String?): PantryUnit? {
+        val token = text.orEmpty().trim().uppercase(Locale.ROOT).removeSuffix(".")
+        if (token.isEmpty()) return null
+        val alias = when (token) {
+            "G", "GR", "GRAMS" -> "GRAM"
+            "KG", "KGS", "KILOGRAMS" -> "KILOGRAM"
+            "ML", "MILLILITERS", "MILLILITRE", "MILLILITRES" -> "MILLILITER"
+            "L", "LITERS", "LITRE", "LITRES" -> "LITER"
+            "PC", "PCS", "PIECES", "EACH", "EA" -> "PIECE"
+            else -> token
+        }
+        return PantryUnit.entries.firstOrNull { it.name == alias || it.name == alias.removeSuffix("S") }
     }
 
     private fun resolveSlot(text: String): CalendarMealSlot? {
