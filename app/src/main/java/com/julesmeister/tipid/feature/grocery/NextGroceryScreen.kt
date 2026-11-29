@@ -48,6 +48,8 @@ private fun NextGroceryContent(
     val gallery by viewModel.galleryState.collectAsStateWithLifecycle()
     val groceryItems by viewModel.groceryItems.collectAsStateWithLifecycle()
     val prices by viewModel.priceSummary.collectAsStateWithLifecycle()
+    val weekPlans by viewModel.weekPlans.collectAsStateWithLifecycle()
+    var showWeek by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<GroceryItem?>(null) }
     val toBuy = state.toBuy
     val listedTotal = groceryItems.sumOf { it.estimatedPrice ?: 0.0 }
@@ -86,6 +88,22 @@ private fun NextGroceryContent(
             onServings = viewModel::changeRecipeServings
         )
         state.message?.let { NextGroceryNotice(message = it, onDismiss = viewModel::clearMessage) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { showWeek = false }) {
+                Text(if (showWeek) "List" else "List \u2713")
+            }
+            TextButton(onClick = { showWeek = true }) {
+                Text(if (showWeek) "Week \u2713" else "Week")
+            }
+        }
+        if (showWeek) {
+            NextGroceryWeekView(
+                start = java.time.LocalDate.now(),
+                plans = weekPlans, recipes = gallery.first, selected = gallery.second,
+                onAssign = viewModel::assignWeekMeal,
+                onRemove = viewModel::removeWeekMeal
+            )
+        } else {
         if (wide) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -110,6 +128,7 @@ private fun NextGroceryContent(
             NextGroceryEstimateCard(prices, listedTotal, groceryItems.size)
             ToBuySection(toBuy, prices, viewModel)
             NextGroceryGroceryList(items = groceryItems, onEdit = { editing = it })
+        }
         }
     }
 }

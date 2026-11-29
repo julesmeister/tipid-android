@@ -43,7 +43,7 @@ data class NextGroceryUiState(
 
 @HiltViewModel
 class NextGroceryViewModel @Inject constructor(
-    mealPlanRepository: MealPlanRepository,
+    private val mealPlanRepository: MealPlanRepository,
     recipeRepository: RecipeRepository,
     pantryRepository: PantryRepository,
     private val groceryRepository: GroceryRepository,
@@ -61,6 +61,11 @@ class NextGroceryViewModel @Inject constructor(
     private val allRecipes = recipeRepository.observeAll()
     private val allPantry = pantryRepository.observeAll()
     private val allGroceries = groceryRepository.observeAll()
+    val weekPlans = mealPlanRepository.observeRange(
+        MealPlanRange(today, today.plusDays(6))
+    ).stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList<MealPlan>()
+    )
     private val allPlans = mealPlanRepository.observeRange(
         MealPlanRange(today, today.plusDays(7))
     )
@@ -186,6 +191,39 @@ class NextGroceryViewModel @Inject constructor(
     val state: StateFlow<NextGroceryUiState> = combine(combinedSuggestions, message) { list, note ->
         NextGroceryUiState(loading = false, suggestions = list, message = note)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), NextGroceryUiState())
+
+    fun assignWeekMeal(date: LocalDate, slot: MealSlot, recipeId: String) {
+        viewModelScope.launch {
+            try {
+                val recipe = allRecipes.first().firstOrNull { it.id == recipeId }
+                    ?: return@launch
+                val existing = weekPlans.value.firstOrNull { it.date == date && it.slot == slot }
+                val now = Instant.now()
+                mealPlanRepository.upsert(MealPlan(
+                    id = existing?.id ?: UUID.randomUUID().toString(),
+                    date = date, slot = slot, title = recipe.name,
+                    servings = selectedRecipeServings.value[recipeId] ?: recipe.servings,
+                    note = existing?.note,
+                    createdAt = existing?.createdAt ?: now, updatedAt = now,
+                    recipeId = recipeId
+                ))
+                message.value = "Meal saved to Calendar."
+            } catch (failure: Exception) {
+                message.value = "Could not save the meal."
+            }
+        }
+    }
+
+    fun removeWeekMeal(id: String) {
+        viewModelScope.launch {
+            try {
+                mealPlanRepository.delete(id)
+                message.value = "Meal removed from Calendar."
+            } catch (failure: Exception) {
+                message.value = "Could not remove the meal."
+            }
+        }
+    }
 
     fun clearMessage() {
         message.value = null
