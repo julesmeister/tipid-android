@@ -41,6 +41,10 @@ class RoomRecipeRepository @Inject constructor(
         }
     }
 
+    override suspend fun archive(recipeId: String) {
+        dao.setArchived(recipeId, RecipeSource.USER.name, true, System.currentTimeMillis())
+    }
+
     override suspend fun ensureSeeded(pending: List<PantryRecipe>) {
         val catalog = DevelopmentRecipeCatalog.recipes
         if (dao.countBySource(RecipeSource.CATALOG.name) < catalog.size) {

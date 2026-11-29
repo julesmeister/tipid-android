@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -136,6 +137,43 @@ internal fun DiscoverPantryRecipesView(
         it.recipe.id == selectedRecipeId
     }
 
+    val editorModel: RecipeEditorViewModel = hiltViewModel()
+    val editorState by editorModel.state.collectAsStateWithLifecycle()
+    var editorTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var editorErrors by remember { mutableStateOf<List<String>>(emptyList()) }
+    val editing = editorTarget
+    val editingRecipe = allMatches.firstOrNull { it.recipe.id == editing }?.recipe
+    if (editing != null && (editing == RECIPE_EDITOR_NEW || editingRecipe != null)) {
+        val newId = remember(editing) { RecipeDraftLogic.newId() }
+        RecipeEditorSheet(
+            heading = if (editingRecipe == null) "New recipe" else "Edit recipe",
+            initial = if (editingRecipe == null) {
+                RecipeDraftLogic.blank()
+            } else {
+                RecipeDraftLogic.fromRecipe(editingRecipe)
+            },
+            errors = editorErrors + listOfNotNull(editorState.error),
+            saving = editorState.saving,
+            onSave = { draft ->
+                val id = editingRecipe?.id ?: newId
+                val seed = editingRecipe?.artworkSeed ?: RecipeDraftLogic.artworkSeed(draft.name)
+                when (val result = RecipeDraftLogic.validate(draft, id, seed)) {
+                    is RecipeDraftResult.Valid -> {
+                        editorErrors = emptyList()
+                        editorModel.save(result.recipe) { editorTarget = null }
+                    }
+                    is RecipeDraftResult.Invalid -> {
+                        editorErrors = result.errors
+                    }
+                }
+            },
+            onDismiss = {
+                editorModel.clearError()
+                editorErrors = emptyList()
+                editorTarget = null
+            }
+        )
+    }
     BackHandler(enabled = selected != null) {
           onCloseRecipe?.invoke()
         selectedRecipeId = null
@@ -176,6 +214,7 @@ internal fun DiscoverPantryRecipesView(
                 RecommendationsContent(
                     favoriteIds = uiState.favoriteIds,
                     onToggleFavorite = viewModel::toggleFavorite,
+                      onNewRecipe = { editorTarget = RECIPE_EDITOR_NEW },
                     recommendations =
                         uiState.recommendations,
                     onOpen = {
@@ -195,6 +234,13 @@ internal fun DiscoverPantryRecipesView(
                     match = match,
                     groceryAction = groceryAction,
                     isFavorite = match.recipe.id in uiState.favoriteIds,
+                      isMine = RecipeDraftLogic.isUserRecipe(match.recipe.id),
+                      onEdit = { editorTarget = match.recipe.id },
+                      onArchive = {
+                          editorModel.archive(match.recipe.id)
+                          onCloseRecipe?.invoke()
+                          selectedRecipeId = null
+                      },
                     onToggleFavorite = { viewModel.toggleFavorite(match.recipe.id) },
                     onCookNow = {
                         calendarViewModel.cookRecipeNow(match.recipe, match.recipe.servings)
@@ -520,6 +566,9 @@ private fun RecipeMatchCard(
 
 @Composable
 private fun RecipeDetail(
+      isMine: Boolean = false,
+      onEdit: () -> Unit = {},
+      onArchive: () -> Unit = {},
     match: PantryRecipeMatch,
     groceryAction: RecipeGroceryActionState,
     mealPlanAction: RecipeMealPlanActionState,
@@ -566,7 +615,8 @@ private fun RecipeDetail(
                 onToggle = onToggleFavorite
             )
 
-            TextButton(onClick = onBack) {
+            if (isMine) { TextButton(onClick = onEdit) { Text("Edit") } }
+              TextButton(onClick = onBack) {
                 Text("\u2190 Recipes")
             }
         }
@@ -699,7 +749,20 @@ private fun RecipeDetail(
                 Text(if (groceryAction.isSaving) "Adding..." else "Add missing to Grocery")
             }
         }
-        if (groceryAction.recipeId == match.recipe.id) {
+        if (isMine) {
+              var confirmArchive by rememberSaveable(match.recipe.id) { mutableStateOf(false) }
+              TextButton(
+                  onClick = { if (confirmArchive) { onArchive() } else { confirmArchive = true } },
+                  modifier = Modifier.fillMaxWidth()
+              ) {
+                  Text(
+                      text = if (confirmArchive) "Tap again to archive" else "Archive this recipe",
+                      color = MaterialTheme.colorScheme.error
+                  )
+              }
+          }
+          
+if (groceryAction.recipeId == match.recipe.id) {
             groceryAction.message?.let { message ->
                 Text(text = message, style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = onDismissGroceryMessage) { Text("Dismiss") }
@@ -1170,12 +1233,14 @@ private fun PantryRecipeMatch.isAiRecipe(): Boolean =
 
 @Composable
 private fun RecommendationsContent(
+      onNewRecipe: () -> Unit,
     recommendations: PantryRecipeRecommendations,
     favoriteIds: Set<String>,
     onToggleFavorite: (String) -> Unit,
     onOpen: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
+          Button(onClick = onNewRecipe, modifier = Modifier.fillMaxWidth()) { Text("New recipe") }
         RecommendationSections(
             recommendations = recommendations,
             onOpen = onOpen
@@ -1328,3 +1393,5 @@ private fun RecipeHeart(
         )
     }
 }
+
+private const val RECIPE_EDITOR_NEW = "__new__"

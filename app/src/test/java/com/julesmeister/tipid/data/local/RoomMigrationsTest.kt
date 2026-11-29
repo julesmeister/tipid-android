@@ -122,4 +122,16 @@ class RoomMigrationsTest {
         }
         assertTrue(exported.contains("\"version\":14"))
     }
+
+    @Test
+    fun migration1415AddsTheArchivedColumn() {
+        assertEquals(14, MIGRATION_14_15.startVersion)
+        assertEquals(15, MIGRATION_14_15.endVersion)
+        val sql = statementsOf(MIGRATION_14_15)
+        assertTrue(sql.contains("ALTER TABLE recipes ADD COLUMN archived"))
+        assertTrue(sql.contains("DEFAULT 0"))
+        val exported = schemaText(15)
+        assertTrue(exported.contains(column("archived")))
+        assertTrue(exported.contains("\"version\":15"))
+    }
 }

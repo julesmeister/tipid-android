@@ -51,6 +51,7 @@ object DatabaseModule {
             .addMigrations(com.julesmeister.tipid.data.local.MIGRATION_11_12)
             .addMigrations(com.julesmeister.tipid.data.local.MIGRATION_12_13)
             .addMigrations(com.julesmeister.tipid.data.local.MIGRATION_13_14)
+            .addMigrations(com.julesmeister.tipid.data.local.MIGRATION_14_15)
             .build()
     }
 

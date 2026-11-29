@@ -23,7 +23,7 @@ data class RecipeWithDetails(
 interface RecipeDao {
 
     @Transaction
-    @Query("SELECT * FROM recipes ORDER BY name COLLATE NOCASE ASC")
+    @Query("SELECT * FROM recipes WHERE archived = 0 ORDER BY name COLLATE NOCASE ASC")
     fun observeAll(): Flow<List<RecipeWithDetails>>
 
     @Transaction
@@ -38,6 +38,10 @@ interface RecipeDao {
 
     @Upsert
     suspend fun upsertRecipe(entity: RecipeEntity)
+
+    /** Archives a recipe of one source. Cooked history keeps its own snapshot. */
+    @Query("UPDATE recipes SET archived = :archived, updatedAtEpochMillis = :now WHERE id = :id AND source = :source")
+    suspend fun setArchived(id: String, source: String, archived: Boolean, now: Long)
 
     @Insert
     suspend fun insertIngredients(rows: List<RecipeIngredientEntity>)

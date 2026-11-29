@@ -1,5 +1,6 @@
 package com.julesmeister.tipid.data.local.recipe
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -21,7 +22,9 @@ data class RecipeEntity(
     val artworkSeed: Int,
     val source: String,
     val createdAtEpochMillis: Long,
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+      @ColumnInfo(defaultValue = "0")
+      val archived: Boolean = false
 )
 
 @Entity(

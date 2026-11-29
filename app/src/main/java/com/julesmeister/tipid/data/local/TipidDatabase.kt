@@ -50,7 +50,7 @@ import com.julesmeister.tipid.data.local.purchase.PurchaseItemEntity
           HouseholdEntity::class,
           HouseholdMemberEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = true
 )
 abstract class TipidDatabase : RoomDatabase() {

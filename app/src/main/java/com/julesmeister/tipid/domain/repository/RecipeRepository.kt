@@ -17,6 +17,11 @@ interface RecipeRepository {
 
     suspend fun upsertAll(recipes: List<PantryRecipe>, source: RecipeSource)
 
+    /** Archives a user-created recipe. Cooked history keeps its own recipe snapshot. */
+    suspend fun archive(recipeId: String) {
+        throw UnsupportedOperationException("This repository cannot archive recipes.")
+    }
+
     /** Seeds the catalog once and imports recipes saved before Room storage existed. */
     suspend fun ensureSeeded(pending: List<PantryRecipe> = emptyList())
 }
