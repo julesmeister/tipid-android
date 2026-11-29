@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +88,7 @@ fun PlannerScreen(
             .collectAsStateWithLifecycle()
     val ratingModel: MealRatingViewModel = hiltViewModel()
     var direction by remember { mutableIntStateOf(1) }
+      var recipeViewId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val context = LocalContext.current
     val aiScope = rememberCoroutineScope()
@@ -148,7 +150,10 @@ fun PlannerScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
         ) {
-            if (maxWidth >= 840.dp) {
+            val viewId = recipeViewId
+              if (viewId != null) {
+                  CalendarRecipeView(recipeId = viewId, onClose = { recipeViewId = null })
+              } else if (maxWidth >= 840.dp) {
                 TabletCalendar(
                     state = state,
                     history =
@@ -214,11 +219,18 @@ fun PlannerScreen(
                     viewModel::openCooking
                 )
             },
-            onDismiss = viewModel::closeEditor
+            onViewRecipe = meal?.recipeId?.let { linkedId ->
+                  val open: () -> Unit = {
+                      recipeViewId = linkedId
+                      viewModel.closeEditor()
+                  }
+                  open
+              },
+              onDismiss = viewModel::closeEditor
         )
     }
 
-    state.ratingPrompt?.let { prompt ->
+    state.ratingPrompt.takeIf { recipeViewId == null }?.let { prompt ->
         MealRatingSheet(
             mealName = prompt.recipeName,
             initialStars = 0,
@@ -237,7 +249,7 @@ fun PlannerScreen(
             onDismiss = viewModel::dismissRatingPrompt
         )
     }
-    state.cookingEditor?.let { editor ->
+    state.cookingEditor.takeIf { recipeViewId == null }?.let { editor ->
         CookMealSheet(
             editor = editor,
             onQuantityChange =

@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 import com.julesmeister.tipid.ui.components.TipidEditorialCard
@@ -88,7 +89,10 @@ internal fun DiscoverInlineView.icon(): ImageVector = when (this) {
 @Composable
 internal fun DiscoverExploreButton(onClick: () -> Unit, paused: Boolean = false) {
     val context = LocalContext.current
-    val icons = remember { DiscoverInlineView.entries.map { it.icon() }.distinct() }
+    val icons = remember {
+        DiscoverInlineView.entries.map { it.icon() }.distinct()
+            .map { it.withStrokeWidth(CyclingIconStroke) }
+    }
     val still = remember(context) {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
@@ -324,4 +328,36 @@ private val ExploreCompass: ImageVector by lazy {
         lineTo(10.7f, 10.7f)
         close()
     }.build()
+}
+
+/** Stroke width in the 24-unit icon grid. The shared icons use 1.8; the cycling button uses less. */
+private const val CyclingIconStroke = 1.2f
+
+/** Copy of an outlined icon with a thinner stroke; icons with groups are returned unchanged. */
+private fun ImageVector.withStrokeWidth(width: Float): ImageVector {
+    if (root.any { it !is VectorPath }) return this
+    val builder = ImageVector.Builder(
+        name = name,
+        defaultWidth = defaultWidth,
+        defaultHeight = defaultHeight,
+        viewportWidth = viewportWidth,
+        viewportHeight = viewportHeight
+    )
+    for (node in root) {
+        val path = node as VectorPath
+        builder.addPath(
+            pathData = path.pathData,
+            pathFillType = path.pathFillType,
+            name = path.name,
+            fill = path.fill,
+            fillAlpha = path.fillAlpha,
+            stroke = path.stroke,
+            strokeAlpha = path.strokeAlpha,
+            strokeLineWidth = if (path.stroke != null) width else path.strokeLineWidth,
+            strokeLineCap = path.strokeLineCap,
+            strokeLineJoin = path.strokeLineJoin,
+            strokeLineMiter = path.strokeLineMiter
+        )
+    }
+    return builder.build()
 }

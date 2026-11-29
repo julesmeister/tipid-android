@@ -175,75 +175,55 @@ internal fun DiscoverStorePricesView(
 
         AnimatedContent(
             targetState = page,
-            transitionSpec = {
-                fadeIn(tween(190)) togetherWith
-                    fadeOut(tween(110))
-            },
+            transitionSpec = { fadeIn(tween(190)) togetherWith fadeOut(tween(110)) },
             label = "realStorePricesPage"
         ) { current ->
+            // Draw each page from its own key. The outgoing page keeps its old key while it
+            // fades, so reading the latest selection here crashed on every Back or open.
+            val productPage = if (current.startsWith("product:")) {
+                snapshot.products.firstOrNull { it.key == current.removePrefix("product:") }
+            } else {
+                null
+            }
+            val storePage = if (current.startsWith("store:")) {
+                snapshot.stores.firstOrNull { it.name == current.removePrefix("store:") }
+            } else {
+                null
+            }
             when {
-                current.startsWith("product:") &&
-                    selectedProduct != null -> {
-                    ProductDetail(
-                        product = selectedProduct,
-                        onBack = {
-                            productKey = null
-                        },
-                        onOpenStore = { selected ->
-                            productKey = null
-                            storeName = selected
-                        }
-                    )
-                }
-
-                current.startsWith("store:") &&
-                    selectedStore != null -> {
-                    StoreDetail(
-                        store = selectedStore,
-                        products = snapshot.products,
-                        onBack = {
-                            storeName = null
-                        },
-                        onOpenProduct = { selected ->
-                            storeName = null
-                            productKey = selected
-                        }
-                    )
-                }
-
-                snapshot.observations.isEmpty() -> {
-                    StorePricesEmptyState()
-                }
-
+                productPage != null -> ProductDetail(
+                    product = productPage,
+                    onBack = { productKey = null },
+                    onOpenStore = { selected ->
+                        productKey = null
+                        storeName = selected
+                    }
+                )
+                storePage != null -> StoreDetail(
+                    store = storePage,
+                    products = snapshot.products,
+                    onBack = { storeName = null },
+                    onOpenProduct = { selected ->
+                        storeName = null
+                        productKey = selected
+                    }
+                )
+                !current.startsWith("tab:") -> Unit
+                snapshot.observations.isEmpty() -> StorePricesEmptyState()
                 else -> {
-                    when (
-                        StoreTab.valueOf(
-                            current.removePrefix("tab:")
+                    val shownTab = StoreTab.entries.firstOrNull {
+                        it.name == current.removePrefix("tab:")
+                    } ?: StoreTab.PRODUCTS
+                    when (shownTab) {
+                        StoreTab.PRODUCTS -> ProductGallery(
+                            products = products,
+                            onOpen = { productKey = it }
                         )
-                    ) {
-                        StoreTab.PRODUCTS -> {
-                            ProductGallery(
-                                products = products,
-                                onOpen = {
-                                    productKey = it
-                                }
-                            )
-                        }
-
-                        StoreTab.STORES -> {
-                            StoreGallery(
-                                stores = stores,
-                                onOpen = {
-                                    storeName = it
-                                }
-                            )
-                        }
-
-                        StoreTab.WATCH -> {
-                            PriceWatch(
-                                moves = snapshot.moves
-                            )
-                        }
+                        StoreTab.STORES -> StoreGallery(
+                            stores = stores,
+                            onOpen = { storeName = it }
+                        )
+                        StoreTab.WATCH -> PriceWatch(moves = snapshot.moves)
                     }
                 }
             }
