@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
@@ -48,6 +49,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.julesmeister.tipid.domain.model.GroceryItem
 import com.julesmeister.tipid.domain.model.PantryItem
 import com.julesmeister.tipid.ui.components.TipidArtwork
+import com.julesmeister.tipid.ui.components.TipidAdaptiveColumns
+import com.julesmeister.tipid.ui.components.TipidColumnCard
+import com.julesmeister.tipid.ui.components.tipidGutterFor
+import com.julesmeister.tipid.ui.components.tipidScreenWidth
 import com.julesmeister.tipid.ui.components.TipidEyebrow
 import com.julesmeister.tipid.ui.components.TipidFullScreenLoading
 import com.julesmeister.tipid.ui.components.TipidScreen
@@ -113,7 +118,7 @@ fun HomeScreen(
     androidx.compose.runtime.key(discoverView) {
         TipidScreen(
             contentPadding = PaddingValues(
-                horizontal = spacing.screenHorizontal,
+                horizontal = tipidGutterFor(tipidScreenWidth()),
                 vertical = spacing.small
             ),
             verticalArrangement = Arrangement.spacedBy(spacing.medium)
@@ -140,7 +145,8 @@ fun HomeScreen(
                 DiscoverSearchField(
                     query = query,
                     onQueryChange = { query = it },
-                    placeholder = "Search pantry, groceries, stores or categories"
+                    placeholder = "Search pantry, groceries, stores or categories",
+                      modifier = Modifier.widthIn(max = 560.dp)
                 )
             }
 
@@ -168,80 +174,91 @@ fun HomeScreen(
             }
 
             item {
-                KitchenSummaryCard(
+              val dashboardCards = listOfNotNull(
+                TipidColumnCard("summary") {
+                  KitchenSummaryCard(
                     items = sortedExpiring,
                     showHero = query.isBlank(),
                     pantryCount = uiState.pantryItemCount,
                     expiringCount = uiState.expiringItems.size,
                     toBuyCount = uiState.remainingGroceryItems.size
-                )
-            }
-
-            item {
-                CompactSection(title = "Use soon", meta = "Next 7 days") {
+                  )
+                },
+                TipidColumnCard("usesoon") {
+                  CompactSection(title = "Use soon", meta = "Next 7 days") {
                     if (expiringItems.isEmpty()) {
-                        QuietNote(
-                            if (query.isBlank()) "Nothing is expiring this week."
-                            else "No expiring ingredients match \"$query\"."
-                        )
+                      QuietNote(
+                        if (query.isBlank()) "Nothing is expiring this week."
+                        else "No expiring ingredients match \"$query\"."
+                      )
                     } else {
-                        val visible = expiringItems.take(ROW_LIMIT)
-                        visible.forEachIndexed { index, item ->
-                            PantryExpiryRow(
-                                item = item,
-                                today = today,
-                                showDivider = index < visible.lastIndex || expiringItems.size > ROW_LIMIT
-                            )
-                        }
-                        MoreNote(hidden = expiringItems.size - visible.size)
+                      val visible = expiringItems.take(ROW_LIMIT)
+                      visible.forEachIndexed { index, item ->
+                        PantryExpiryRow(
+                          item = item,
+                          today = today,
+                          showDivider = index < visible.lastIndex || expiringItems.size > ROW_LIMIT
+                        )
+                      }
+                      MoreNote(hidden = expiringItems.size - visible.size)
                     }
-                }
-            }
-
-            if (query.isBlank()) {
-                item { WeeklyBudgetCard() }
-            }
-            item {
-                CompactSection(
+                  }
+                },
+                if (query.isBlank()) TipidColumnCard("budget") { WeeklyBudgetCard() } else null,
+                TipidColumnCard("shopping") {
+                  CompactSection(
                     title = "Shopping",
                     meta = "${uiState.remainingGroceryItems.size} left to buy"
-                ) {
+                  ) {
                     SpendBar(
-                        spent = uiState.actualSpentTotal,
-                        remainingEstimate = uiState.estimatedGroceryTotal
+                      spent = uiState.actualSpentTotal,
+                      remainingEstimate = uiState.estimatedGroceryTotal
                     )
-
                     if (groceryItems.isEmpty()) {
-                        QuietNote(
-                            if (query.isBlank()) "Your shopping list is clear."
-                            else "No grocery items match \"$query\"."
-                        )
+                      QuietNote(
+                        if (query.isBlank()) "Your shopping list is clear."
+                        else "No grocery items match \"$query\"."
+                      )
                     } else {
-                        val visible = groceryItems.take(ROW_LIMIT)
-                        visible.forEachIndexed { index, item ->
-                            GroceryRow(
-                                item = item,
-                                showDivider = index < visible.lastIndex || groceryItems.size > ROW_LIMIT
-                            )
-                        }
-                        MoreNote(hidden = groceryItems.size - visible.size)
+                      val visible = groceryItems.take(ROW_LIMIT)
+                      visible.forEachIndexed { index, item ->
+                        GroceryRow(
+                          item = item,
+                          showDivider = index < visible.lastIndex || groceryItems.size > ROW_LIMIT
+                        )
+                      }
+                      MoreNote(hidden = groceryItems.size - visible.size)
                     }
-                }
-            }
-
-            item {
-                MealIdeasRow(
+                  }
+                },
+                TipidColumnCard("meal") {
+                  MealIdeasRow(
                     onClick = {
-                        discoverPreferences.edit()
-                            .putString(
-                                discoverViewKey,
-                                DiscoverInlineView.MEAL_IDEAS.name
-                            )
-                            .apply()
-                        discoverView =
-                            DiscoverInlineView.MEAL_IDEAS
+                      discoverPreferences.edit()
+                        .putString(discoverViewKey, DiscoverInlineView.MEAL_IDEAS.name)
+                        .apply()
+                      discoverView = DiscoverInlineView.MEAL_IDEAS
                     }
-                )
+                  )
+                }
+              )
+              TipidAdaptiveColumns(
+                cards = dashboardCards,
+                columnKeys = { columns ->
+                  if (columns >= 3) {
+                    listOf(
+                      listOf("summary", "budget"),
+                      listOf("usesoon", "meal"),
+                      listOf("shopping")
+                    )
+                  } else {
+                    listOf(
+                      listOf("summary", "usesoon"),
+                      listOf("budget", "shopping", "meal")
+                    )
+                  }
+                }
+              )
             }
         }
     }

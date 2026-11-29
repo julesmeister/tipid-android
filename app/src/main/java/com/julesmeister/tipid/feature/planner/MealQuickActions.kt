@@ -46,7 +46,8 @@ internal fun MealQuickActions(
         ) {
             Column(
                 modifier = Modifier
-                    .padding(horizontal = 20.dp)
+                    .widthIn(max = 520.dp)
+                      .padding(horizontal = 20.dp)
                     .clickable(interactionSource = source, indication = null, onClick = {}),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +47,8 @@ import com.julesmeister.tipid.ui.components.TipidListItem
 import com.julesmeister.tipid.ui.components.TipidListTone
 import com.julesmeister.tipid.ui.components.TipidSummaryStrip
 import com.julesmeister.tipid.ui.components.TipidTabs
+import com.julesmeister.tipid.ui.components.tipidPageColumnsFor
+import com.julesmeister.tipid.ui.components.tipidScreenWidth
 import com.julesmeister.tipid.ui.icons.TipidIcons
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -174,6 +177,7 @@ private fun CookTodayMenu(meals: List<MealPlan>) {
     var preferredSlot by rememberSaveable { mutableStateOf<MealSlot?>(null) }
     val currentSlot = preferredSlot?.takeIf { it in slots } ?: slots.first()
     val totalServings = meals.sumOf { it.servings }
+      val paneColumns = minOf(tipidPageColumnsFor(tipidScreenWidth()), slots.size)
     val withRecipe = meals.count { it.recipeId != null }
     val reactionModel: MealReactionViewModel = hiltViewModel()
     val reactions by reactionModel.reactions.collectAsStateWithLifecycle()
@@ -183,11 +187,13 @@ private fun CookTodayMenu(meals: List<MealPlan>) {
       var openRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
       val openRecipe = openRecipeId
       if (openRecipe != null) {
-          DiscoverPantryRecipesView(
-              onDashboard = { openRecipeId = null },
-              initialRecipeId = openRecipe,
-              onCloseRecipe = { openRecipeId = null }
-          )
+Box(modifier = Modifier.fillMaxWidth()) {
+    DiscoverPantryRecipesView(
+        onDashboard = { openRecipeId = null },
+        initialRecipeId = openRecipe,
+        onCloseRecipe = { openRecipeId = null }
+    )
+}
           return
       }
 
@@ -227,7 +233,7 @@ private fun CookTodayMenu(meals: List<MealPlan>) {
             )
         )
 
-        if (slots.size > 1) {
+        if (slots.size > 1 && paneColumns <= 1) {
             TipidTabs(
                 tabs = slots.map { it.cookTodayLabel() },
                 selectedIndex = slots.indexOf(currentSlot),
@@ -236,22 +242,44 @@ private fun CookTodayMenu(meals: List<MealPlan>) {
             )
         }
 
-        AnimatedContent(targetState = currentSlot, label = "cookTodayMealSlot") { slot ->
-            val rows = grouped[slot].orEmpty()
-            TipidListGroup(title = slot.cookTodayLabel(), count = rows.size) {
-                rows.forEachIndexed { index, meal ->
-                    key(meal.id) {
-                        CookTodayMealRow(
-                                meal = meal,
-                                showDivider = index < rows.lastIndex,
-                                favorite = cookTodayReaction(meal, reactions[cookTodayKey(meal)], savedRecipeIds).favorite,
-                                onLongPress = { quickMeal = meal },
-                                  onOpenRecipe = { openRecipeId = it }
-                            )
+if (paneColumns > 1) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        for (column in 0 until paneColumns) {
+            Column(
+                modifier = Modifier.weight(if (column == 0) (if (paneColumns >= 3) 1.8f else 1.7f) else 1f),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                slots.forEachIndexed { slotIndex, slot ->
+                    if (slotIndex % paneColumns == column) {
+                        CookTodaySlotGroup(
+                            slot = slot,
+                            rows = grouped[slot].orEmpty(),
+                            reactions = reactions,
+                            savedRecipeIds = savedRecipeIds,
+                            onLongPress = { quickMeal = it },
+                            onOpenRecipe = { openRecipeId = it }
+                        )
                     }
                 }
             }
         }
+    }
+} else {
+    AnimatedContent(targetState = currentSlot, label = "cookTodayMealSlot") { slot ->
+        CookTodaySlotGroup(
+            slot = slot,
+            rows = grouped[slot].orEmpty(),
+            reactions = reactions,
+            savedRecipeIds = savedRecipeIds,
+            onLongPress = { quickMeal = it },
+            onOpenRecipe = { openRecipeId = it }
+        )
+    }
+}
     }
 }
 
@@ -308,4 +336,32 @@ private fun cookTodayReaction(
     val favorite = if (linked != null) linked in savedRecipeIds else stored?.favorite == true
     return stored?.copy(favorite = favorite)
         ?: MealReactionEntity(cookTodayKey(meal), meal.title, favorite, 0, null, 0L)
+}
+
+@Composable
+private fun CookTodaySlotGroup(
+    slot: MealSlot,
+    rows: List<MealPlan>,
+    reactions: Map<String, MealReactionEntity>,
+    savedRecipeIds: Set<String>,
+    onLongPress: (MealPlan) -> Unit,
+    onOpenRecipe: (String) -> Unit
+) {
+    TipidListGroup(title = slot.cookTodayLabel(), count = rows.size) {
+        rows.forEachIndexed { index, meal ->
+            key(meal.id) {
+                CookTodayMealRow(
+                    meal = meal,
+                    showDivider = index < rows.lastIndex,
+                    favorite = cookTodayReaction(
+                        meal,
+                        reactions[cookTodayKey(meal)],
+                        savedRecipeIds
+                    ).favorite,
+                    onLongPress = { onLongPress(meal) },
+                    onOpenRecipe = onOpenRecipe
+                )
+            }
+        }
+    }
 }

@@ -1,6 +1,9 @@
 package com.julesmeister.tipid.feature.home
 
 import com.julesmeister.tipid.ui.components.TipidListChevron
+import com.julesmeister.tipid.ui.components.TipidListGrid
+import com.julesmeister.tipid.ui.components.tipidPageColumnsFor
+import com.julesmeister.tipid.ui.components.tipidScreenWidth
 import com.julesmeister.tipid.ui.components.TipidListDensity
 import com.julesmeister.tipid.ui.components.TipidListDot
 import com.julesmeister.tipid.ui.components.TipidListGroup
@@ -484,14 +487,16 @@ private fun ProductGallery(
                 text = "No recorded products match this search."
             )
         } else {
-            products.forEach { product ->
-                ProductCard(
-                    product = product,
-                    onClick = {
-                        onOpen(product.key)
-                    }
-                )
-            }
+val productColumns = tipidPageColumnsFor(tipidScreenWidth())
+if (productColumns == 1) {
+    products.forEach { product ->
+        ProductCard(product = product, onClick = { onOpen(product.key) })
+    }
+} else {
+    TipidListGrid(items = products, columns = productColumns) { product ->
+        ProductCard(product = product, onClick = { onOpen(product.key) })
+    }
+}
         }
     }
 }
@@ -848,14 +853,16 @@ private fun StoreGallery(
                 text = "No recorded stores match this search."
             )
         } else {
-            stores.forEach { store ->
-                StoreCard(
-                    store = store,
-                    onClick = {
-                        onOpen(store.name)
-                    }
-                )
-            }
+val storeColumns = tipidPageColumnsFor(tipidScreenWidth())
+if (storeColumns == 1) {
+    stores.forEach { store ->
+        StoreCard(store = store, onClick = { onOpen(store.name) })
+    }
+} else {
+    TipidListGrid(items = stores, columns = storeColumns) { store ->
+        StoreCard(store = store, onClick = { onOpen(store.name) })
+    }
+}
         }
     }
 }

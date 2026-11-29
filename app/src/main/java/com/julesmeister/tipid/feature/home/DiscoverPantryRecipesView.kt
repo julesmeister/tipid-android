@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.julesmeister.tipid.ui.components.TipidArtwork
+import com.julesmeister.tipid.ui.components.tipidPageColumnsFor
+import com.julesmeister.tipid.ui.components.tipidScreenWidth
 import com.julesmeister.tipid.ui.components.TipidEmptyState
 import com.julesmeister.tipid.ui.components.TipidEyebrow
 import com.julesmeister.tipid.ui.components.TipidFullScreenLoading
@@ -621,6 +623,7 @@ private fun RecipeDetail(
             }
         }
 
+          val leftPane: @Composable () -> Unit = {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
@@ -723,6 +726,8 @@ private fun RecipeDetail(
             }
         }
 
+          }
+          val rightPane: @Composable () -> Unit = {
         if (match.canCookNow) {
             Button(
                 onClick = onCookNow,
@@ -732,7 +737,7 @@ private fun RecipeDetail(
             }
         }
 
-        PlanMealCard(
+        PlanMealPanel(
             match = match,
             action = mealPlanAction,
             onPlanMeal = onPlanMeal,
@@ -768,243 +773,31 @@ if (groceryAction.recipeId == match.recipe.id) {
                 TextButton(onClick = onDismissGroceryMessage) { Text("Dismiss") }
             }
         }
+          }
+          val twoPane = tipidPageColumnsFor(tipidScreenWidth()) > 1
+          if (twoPane) {
+              Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(20.dp),
+                  verticalAlignment = Alignment.Top
+              ) {
+                  Column(
+                      modifier = Modifier.weight(1.5f),
+                      verticalArrangement = Arrangement.spacedBy(14.dp)
+                  ) { leftPane() }
+                  Column(
+                      modifier = Modifier.weight(1f),
+                      verticalArrangement = Arrangement.spacedBy(14.dp)
+                  ) { rightPane() }
+              }
+          } else {
+              leftPane()
+              rightPane()
+          }
     }
 }
 
-@Composable
-private fun PlanMealCard(
-    match: PantryRecipeMatch,
-    action: RecipeMealPlanActionState,
-    onPlanMeal: (
-        LocalDate,
-        MealSlot,
-        Int
-    ) -> Unit,
-    onDismissMessage: () -> Unit
-) {
-    var dateEpochDay by rememberSaveable(
-        match.recipe.id
-    ) {
-        mutableStateOf(
-            LocalDate.now().toEpochDay()
-        )
-    }
 
-    var slotName by rememberSaveable(
-        match.recipe.id
-    ) {
-        mutableStateOf(MealSlot.DINNER.name)
-    }
-
-    var servings by rememberSaveable(
-        match.recipe.id
-    ) {
-        mutableStateOf(
-            match.recipe.servings
-                .coerceAtLeast(1)
-        )
-    }
-
-    val date =
-        LocalDate.ofEpochDay(dateEpochDay)
-
-    val slot =
-        MealSlot.valueOf(slotName)
-
-    val colors = MaterialTheme.colorScheme
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = colors.surfaceContainer
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement =
-                Arrangement.spacedBy(10.dp)
-        ) {
-            TipidEyebrow(text = "Plan meal")
-
-            Text(
-                text = date.toString(),
-                style =
-                    MaterialTheme.typography.titleMedium
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement =
-                    Arrangement.spacedBy(8.dp)
-            ) {
-                TextButton(
-                    onClick = {
-                        dateEpochDay--
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Previous day")
-                }
-
-                TextButton(
-                    onClick = {
-                        dateEpochDay =
-                            LocalDate.now()
-                                .toEpochDay()
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Today")
-                }
-
-                TextButton(
-                    onClick = {
-                        dateEpochDay++
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Next day")
-                }
-            }
-
-            Text(
-                text = "Meal slot",
-                style =
-                    MaterialTheme.typography.labelLarge
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement =
-                    Arrangement.spacedBy(6.dp)
-            ) {
-                listOf(
-                    MealSlot.BREAKFAST,
-                    MealSlot.LUNCH,
-                    MealSlot.DINNER
-                ).forEach { option ->
-                    TextButton(
-                        onClick = {
-                            slotName = option.name
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text =
-                                if (option == slot) {
-                                    "• " +
-                                        option.name
-                                            .lowercase()
-                                            .replaceFirstChar {
-                                                it.uppercase()
-                                            }
-                                } else {
-                                    option.name
-                                        .lowercase()
-                                        .replaceFirstChar {
-                                            it.uppercase()
-                                        }
-                                }
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement =
-                    Arrangement.SpaceBetween,
-                verticalAlignment =
-                    Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Servings",
-                    style =
-                        MaterialTheme.typography.labelLarge
-                )
-
-                Row(
-                    verticalAlignment =
-                        Alignment.CenterVertically
-                ) {
-                    TextButton(
-                        onClick = {
-                            servings =
-                                (servings - 1)
-                                    .coerceAtLeast(1)
-                        }
-                    ) {
-                        Text("−")
-                    }
-
-                    Text(
-                        text = servings.toString(),
-                        style =
-                            MaterialTheme.typography.titleMedium
-                    )
-
-                    TextButton(
-                        onClick = {
-                            servings =
-                                (servings + 1)
-                                    .coerceAtMost(20)
-                        }
-                    ) {
-                        Text("+")
-                    }
-                }
-            }
-
-            Text(
-                text =
-                    "${match.weightedPantryCoverage}% Pantry coverage • " +
-                        "${match.missingIngredientCount} missing at planning",
-                style =
-                    MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant
-            )
-
-            Button(
-                onClick = {
-                    onPlanMeal(
-                        date,
-                        slot,
-                        servings
-                    )
-                },
-                enabled = !action.isSaving,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    if (action.isSaving) {
-                        "Planning..."
-                    } else {
-                        "Plan meal"
-                    }
-                )
-            }
-
-            if (
-                action.recipeId ==
-                match.recipe.id
-            ) {
-                action.message?.let { message ->
-                    Text(
-                        text = message,
-                        style =
-                            MaterialTheme.typography.bodySmall,
-                        color = colors.primary
-                    )
-
-                    TextButton(
-                        onClick = onDismissMessage
-                    ) {
-                        Text("Dismiss")
-                    }
-                }
-            }
-        }
-    }
-}
 @Composable
 private fun IngredientSection(
     title: String,
@@ -1241,16 +1034,34 @@ private fun RecommendationsContent(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
           Button(onClick = onNewRecipe, modifier = Modifier.fillMaxWidth()) { Text("New recipe") }
-        RecommendationSections(
-            recommendations = recommendations,
-            onOpen = onOpen
-        )
-        RecipeLibrarySection(
-            favoriteIds = favoriteIds,
-            onToggleFavorite = onToggleFavorite,
-            recipes = recommendations.all,
-            onOpen = onOpen
-        )
+val twoPane = tipidPageColumnsFor(tipidScreenWidth()) > 1
+if (twoPane) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            RecommendationSections(recommendations = recommendations, onOpen = onOpen)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            RecipeLibrarySection(
+                favoriteIds = favoriteIds,
+                onToggleFavorite = onToggleFavorite,
+                recipes = recommendations.all,
+                onOpen = onOpen
+            )
+        }
+    }
+} else {
+    RecommendationSections(recommendations = recommendations, onOpen = onOpen)
+    RecipeLibrarySection(
+        favoriteIds = favoriteIds,
+        onToggleFavorite = onToggleFavorite,
+        recipes = recommendations.all,
+        onOpen = onOpen
+    )
+}
     }
 }
 

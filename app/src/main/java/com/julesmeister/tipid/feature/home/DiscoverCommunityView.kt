@@ -5,6 +5,10 @@ import com.julesmeister.tipid.feature.planner.MealQuickActions
 import com.julesmeister.tipid.feature.planner.MealReactionViewModel
 import com.julesmeister.tipid.feature.planner.RatingStars
 import com.julesmeister.tipid.ui.components.TipidSummaryStrip
+import com.julesmeister.tipid.ui.components.TipidListGrid
+import com.julesmeister.tipid.ui.components.tipidGridColumnsFor
+import com.julesmeister.tipid.ui.components.tipidPageColumnsFor
+import com.julesmeister.tipid.ui.components.tipidScreenWidth
 import com.julesmeister.tipid.ui.components.TipidListTone
 import com.julesmeister.tipid.ui.components.TipidListItem
 import com.julesmeister.tipid.ui.components.TipidListGroup
@@ -668,7 +672,7 @@ private fun MealsGallery(
                   message = "Long-press a meal and tap the heart to save it here."
               )
           }
-          shown.chunked(2).forEach { rowMeals ->
+          shown.chunked(tipidGridColumnsFor(tipidScreenWidth())).forEach { rowMeals ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -684,7 +688,7 @@ private fun MealsGallery(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                if (rowMeals.size == 1) {
+                repeat(tipidGridColumnsFor(tipidScreenWidth()) - rowMeals.size) {
                     Box(modifier = Modifier.weight(1f))
                 }
             }
@@ -1162,12 +1166,16 @@ private fun BudgetGallery() {
             supporting = "Grouped examples show useful comparisons without exposing exact household budgets."
         )
 
-        CommunityDemoData.budgets.forEach { budget ->
-            BudgetRangeCard(
-                budget = budget,
-                accent = accent
-            )
-        }
+val budgetColumns = tipidPageColumnsFor(tipidScreenWidth())
+if (budgetColumns == 1) {
+    CommunityDemoData.budgets.forEach { budget ->
+        BudgetRangeCard(budget = budget, accent = accent)
+    }
+} else {
+    TipidListGrid(items = CommunityDemoData.budgets, columns = budgetColumns) { budget ->
+        BudgetRangeCard(budget = budget, accent = accent)
+    }
+}
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -1368,12 +1376,16 @@ private fun RatingsGallery() {
             supporting = "Ratings, repeat intent and practical notes from synthetic community examples."
         )
 
-        CommunityDemoData.ratings.forEach { rating ->
-            RatingCard(
-                rating = rating,
-                accent = accent
-            )
-        }
+val ratingColumns = tipidPageColumnsFor(tipidScreenWidth())
+if (ratingColumns == 1) {
+    CommunityDemoData.ratings.forEach { rating ->
+        RatingCard(rating = rating, accent = accent)
+    }
+} else {
+    TipidListGrid(items = CommunityDemoData.ratings, columns = ratingColumns) { rating ->
+        RatingCard(rating = rating, accent = accent)
+    }
+}
     }
 }
 

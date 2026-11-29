@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -245,7 +246,8 @@ private fun TipidBottomNavigationBar(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+.fillMaxWidth()
                 .height(TipidBottomNavigationDefaults.BarHeight),
             contentAlignment = Alignment.Center
         ) {
