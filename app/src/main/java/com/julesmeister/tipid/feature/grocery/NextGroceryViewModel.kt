@@ -3,6 +3,11 @@ package com.julesmeister.tipid.feature.grocery
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.julesmeister.tipid.domain.model.GroceryItem
+import com.julesmeister.tipid.domain.model.MealPlan
+import com.julesmeister.tipid.domain.model.MealSlot
+import com.julesmeister.tipid.data.local.purchase.PurchaseDao
+import java.time.Instant
+import com.julesmeister.tipid.feature.home.PantryRecipe
 import com.julesmeister.tipid.domain.model.GrocerySource
 import com.julesmeister.tipid.domain.model.PantryUnit
 import com.julesmeister.tipid.domain.repository.GroceryRepository
@@ -41,7 +46,8 @@ class NextGroceryViewModel @Inject constructor(
     mealPlanRepository: MealPlanRepository,
     recipeRepository: RecipeRepository,
     pantryRepository: PantryRepository,
-    private val groceryRepository: GroceryRepository
+    private val groceryRepository: GroceryRepository,
+    purchaseDao: PurchaseDao
 ) : ViewModel() {
     private val today = LocalDate.now()
     private val live = NextGroceryLiveData(
@@ -51,10 +57,133 @@ class NextGroceryViewModel @Inject constructor(
         groceries = groceryRepository.observeAll(),
         today = { today }
     )
+    private val selectedRecipeServings = MutableStateFlow<Map<String, Int>>(emptyMap())
+    private val allRecipes = recipeRepository.observeAll()
+    private val allPantry = pantryRepository.observeAll()
+    private val allGroceries = groceryRepository.observeAll()
+    private val allPlans = mealPlanRepository.observeRange(
+        MealPlanRange(today, today.plusDays(7))
+    )
+
+    fun toggleRecipe(id: String, defaultServings: Int) {
+        selectedRecipeServings.value = selectedRecipeServings.value.toMutableMap().apply {
+            if (containsKey(id)) remove(id)
+            else put(id, defaultServings.coerceAtLeast(1))
+        }
+    }
+
+    fun changeRecipeServings(id: String, servings: Int) {
+        if (id !in selectedRecipeServings.value) return
+        selectedRecipeServings.value = selectedRecipeServings.value +
+            (id to servings.coerceIn(1, 50))
+    }
+    private val priceObservations = purchaseDao.observePriceObservations()
     private val message = MutableStateFlow<String?>(null)
     private val addLock = Mutex()
+    val groceryItems = groceryRepository.observeRemaining().stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList()
+    )
 
-    val state: StateFlow<NextGroceryUiState> = combine(live.suggestions, message) { list, note ->
+    fun updateGroceryQuantity(id: String, quantity: Double) {
+        if (!quantity.isFinite() || quantity <= 0.0) {
+            message.value = "Quantity must be greater than zero."
+            return
+        }
+        viewModelScope.launch {
+            addLock.withLock {
+                try {
+                    val current = groceryRepository.getById(id)
+                    if (current == null || current.isPurchased) {
+                        message.value = "Grocery item is no longer available."
+                        return@withLock
+                    }
+                    groceryRepository.save(current.copy(
+                        quantity = quantity,
+                        estimatedPrice = current.estimatedPrice?.let { old ->
+                            if (current.quantity > 0.0) {
+                                kotlin.math.round(old * quantity / current.quantity * 100.0) / 100.0
+                            } else {
+                                old
+                            }
+                        },
+                        updatedAtEpochMillis = System.currentTimeMillis()
+                    ))
+                    message.value = "Grocery quantity updated."
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    message.value = "Could not update Grocery item."
+                }
+            }
+        }
+    }
+
+    fun removeGroceryItem(id: String) {
+        viewModelScope.launch {
+            addLock.withLock {
+                try {
+                    val current = groceryRepository.getById(id)
+                    if (current == null || current.isPurchased) {
+                        message.value = "Grocery item is no longer available."
+                        return@withLock
+                    }
+                    groceryRepository.deleteById(id)
+                    message.value = "Removed from Grocery."
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    message.value = "Could not remove Grocery item."
+                }
+            }
+        }
+    }
+
+    val galleryState = combine(allRecipes, selectedRecipeServings) { recipes, selected ->
+        recipes to selected
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L),
+        emptyList<PantryRecipe>() to emptyMap())
+    private val selectedRecipePlans = combine(
+        allRecipes, selectedRecipeServings
+    ) { recipes, selected ->
+        recipes.filter { it.id in selected }.map { recipe ->
+            MealPlan(
+                id = "next-grocery:" + recipe.id,
+                date = today,
+                slot = MealSlot.DINNER,
+                title = recipe.name,
+                servings = selected[recipe.id] ?: recipe.servings,
+                note = null,
+                createdAt = Instant.EPOCH,
+                updatedAt = Instant.EPOCH,
+                recipeId = recipe.id
+            )
+        }
+    }
+
+    private val combinedSuggestions = combine(
+        allPlans, selectedRecipePlans, allRecipes, allPantry, allGroceries
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val plans = values[0] as List<MealPlan>
+        @Suppress("UNCHECKED_CAST")
+        val selected = values[1] as List<MealPlan>
+        @Suppress("UNCHECKED_CAST")
+        val recipes = values[2] as List<PantryRecipe>
+        @Suppress("UNCHECKED_CAST")
+        val pantry = values[3] as List<com.julesmeister.tipid.domain.model.PantryItem>
+        @Suppress("UNCHECKED_CAST")
+        val groceries = values[4] as List<GroceryItem>
+        NextGroceryLogic.build(today, plans + selected, recipes, pantry, groceries)
+    }
+
+    val priceSummary = combine(combinedSuggestions, priceObservations) { items, prices ->
+        NextGroceryPricing.estimate(items, prices)
+    }.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000L),
+        NextGroceryPricing.estimate(emptyList(), emptyList())
+    )
+
+    val state: StateFlow<NextGroceryUiState> = combine(combinedSuggestions, message) { list, note ->
         NextGroceryUiState(loading = false, suggestions = list, message = note)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), NextGroceryUiState())
 
@@ -75,7 +204,7 @@ class NextGroceryViewModel @Inject constructor(
         viewModelScope.launch {
             addLock.withLock {
                 try {
-                    val fresh = live.suggestions.first().filter { s ->
+                    val fresh = combinedSuggestions.first().filter { s ->
                         s.priority != NextGroceryPriority.SKIP && s.quantity > 0.0 &&
                             (name == null || (s.name.equals(name, ignoreCase = true) && s.unit == unit))
                     }
@@ -84,7 +213,13 @@ class NextGroceryViewModel @Inject constructor(
                         return@withLock
                     }
                     val now = System.currentTimeMillis()
-                    groceryRepository.saveAll(fresh.map { s -> toGroceryItem(s, now) })
+                    val priced = NextGroceryPricing.estimate(fresh, priceObservations.first())
+                    groceryRepository.saveAll(
+                        fresh.map { s ->
+                            val cost = priced.itemPrices[NextGroceryPricing.keyOf(s)]?.estimatedCost
+                            toGroceryItem(s, now, cost)
+                        }
+                    )
                     message.value = if (fresh.size == 1) {
                         "Added " + fresh[0].name + " to Grocery."
                     } else {
@@ -99,12 +234,12 @@ class NextGroceryViewModel @Inject constructor(
         }
     }
 
-    private fun toGroceryItem(s: NextGrocerySuggestion, now: Long): GroceryItem = GroceryItem(
+    private fun toGroceryItem(s: NextGrocerySuggestion, now: Long, cost: Double?): GroceryItem = GroceryItem(
         id = UUID.randomUUID().toString(),
         name = s.name,
         quantity = kotlin.math.ceil(s.quantity * 100.0) / 100.0,
         unit = s.unit,
-        estimatedPrice = null,
+        estimatedPrice = cost?.let { kotlin.math.round(it * 100.0) / 100.0 },
         actualPrice = null,
         store = null,
         isPurchased = false,
