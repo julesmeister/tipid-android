@@ -101,7 +101,10 @@ private fun MainTipidApp(
     var isReceiptImportVisible by rememberSaveable { mutableStateOf(false) }
     var isGroceryVisible by rememberSaveable { mutableStateOf(false) }
 
-    val navItems = TipidDestination.primary.map { destination ->
+    val tabletNav = androidx.compose.ui.platform.LocalConfiguration.current
+          .smallestScreenWidthDp >= 600
+      val navDestinations = if (tabletNav) TipidDestination.tablet else TipidDestination.primary
+      val navItems = navDestinations.map { destination ->
         TipidNavItem(
             key = destination.route,
             label = destination.label,

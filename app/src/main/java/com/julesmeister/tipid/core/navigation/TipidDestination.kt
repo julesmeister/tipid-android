@@ -27,6 +27,12 @@ sealed class TipidDestination(
         icon = TipidIcons.Pantry
     )
 
+    data object NextGrocery : TipidDestination(
+        route = "next_grocery",
+        label = "Next grocery",
+        icon = TipidIcons.Receipt
+    )
+
     data object Profile : TipidDestination(
         route = "profile",
         label = "Profile",
@@ -38,6 +44,10 @@ sealed class TipidDestination(
         /** Order matters: two destinations sit on each side of the central Add action. */
         val primary: List<TipidDestination>
             get() = listOf(Discover, Calendar, Pantry, Profile)
+
+        /** Tablets add Next grocery beside Pantry. Add stays in the middle. */
+        val tablet: List<TipidDestination>
+            get() = listOf(Discover, Calendar, Pantry, NextGrocery, Profile)
 
         /** Compatibility alias for code written before the Discover rename. */
         val Home: TipidDestination

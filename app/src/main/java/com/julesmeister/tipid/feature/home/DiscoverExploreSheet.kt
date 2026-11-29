@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 import com.julesmeister.tipid.ui.components.TipidEditorialCard
+import com.julesmeister.tipid.feature.grocery.NextGroceryView
 import com.julesmeister.tipid.ui.components.TipidEyebrow
 import com.julesmeister.tipid.ui.components.TipidListRow
 import com.julesmeister.tipid.ui.icons.TipidIcons
@@ -75,7 +76,8 @@ internal enum class DiscoverInlineView(val title: String, val subtitle: String) 
     COOK_TODAY("Cook today", "Today's Calendar meals and cooking details"),
     COMMUNITY("Community", "Shared meals, grocery picks, budgets and ratings"),
     MEAL_IDEAS("Meal ideas", "Cook from your Pantry, freshness and recorded prices"),
-    STORE_PRICES("Store prices", "Compare pack sizes and unit prices across stores")
+    STORE_PRICES("Store prices", "Compare pack sizes and unit prices across stores"),
+    NEXT_GROCERY("Next grocery", "What to buy next from your meals and Pantry")
 }
 
 internal fun DiscoverInlineView.icon(): ImageVector = when (this) {
@@ -84,6 +86,7 @@ internal fun DiscoverInlineView.icon(): ImageVector = when (this) {
     DiscoverInlineView.COMMUNITY -> TipidIcons.Profile
     DiscoverInlineView.MEAL_IDEAS -> TipidIcons.Meal
     DiscoverInlineView.STORE_PRICES -> TipidIcons.Receipt
+    DiscoverInlineView.NEXT_GROCERY -> TipidIcons.Receipt
 }
 
 @Composable
@@ -244,6 +247,10 @@ internal fun LazyListScope.discoverInlineItems(
         item(key = "discover-cook-today-view") { cookToday() }
         return
     }
+    if (view == DiscoverInlineView.NEXT_GROCERY) {
+        item(key = "discover-next-grocery-view") { NextGroceryView(onDashboard = onDashboard) }
+        return
+    }
     if (view == DiscoverInlineView.COMMUNITY) {
         item(key = "discover-community-view") { DiscoverCommunityView(onDashboard = onDashboard) }
         return
@@ -268,7 +275,8 @@ internal fun LazyListScope.discoverInlineItems(
         DiscoverInlineView.MEAL_IDEAS -> Unit
         DiscoverInlineView.DASHBOARD,
         DiscoverInlineView.COOK_TODAY,
-        DiscoverInlineView.COMMUNITY -> Unit
+        DiscoverInlineView.COMMUNITY,
+          DiscoverInlineView.NEXT_GROCERY -> Unit
     }
 }
 

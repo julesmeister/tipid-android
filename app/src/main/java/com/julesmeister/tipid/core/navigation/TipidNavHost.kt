@@ -8,6 +8,7 @@ import androidx.navigation.compose.composable
 import com.julesmeister.tipid.domain.model.UserProfile
 import com.julesmeister.tipid.feature.home.HomeScreen
 import com.julesmeister.tipid.feature.pantry.PantryScreen
+import com.julesmeister.tipid.feature.grocery.NextGroceryScreen
 import com.julesmeister.tipid.feature.planner.PlannerScreen
 import com.julesmeister.tipid.feature.profile.AccountScreen
 import com.julesmeister.tipid.feature.profile.GuestProfileScreen
@@ -36,6 +37,9 @@ fun TipidNavHost(
 
         composable(TipidDestination.Pantry.route) {
             PantryScreen()
+          }
+          composable(TipidDestination.NextGrocery.route) {
+              NextGroceryScreen()
         }
 
         composable(TipidDestination.Profile.route) {
