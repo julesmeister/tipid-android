@@ -44,6 +44,7 @@ fun TipidProfileHeader(
     chips: List<String> = emptyList()
 ) {
     val colors = MaterialTheme.colorScheme
+    val compact = tipidWidthClassFor(tipidScreenWidth()) == TipidWidthClass.Compact
     val greeting = remember {
         val hour = LocalTime.now().hour
         when {
@@ -110,37 +111,20 @@ fun TipidProfileHeader(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 112.dp, top = 136.dp),
+                    .padding(start = if (compact) 18.dp else 112.dp, top = 136.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                TipidAutoSizeText(
-                    text = name,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = colors.onBackground,
-                    minFontSize = 16.sp
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                TipidIdentityPills(name = name, email = subtitle, status = positiveChip, compact = compact)
             }
         }
 
-        if (positiveChip != null || chips.isNotEmpty()) {
+        if (chips.isNotEmpty()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (positiveChip != null) {
-                    TipidHeaderChip(text = positiveChip, dot = Color(0xFF78966D))
-                }
                 chips.forEach { TipidHeaderChip(text = it) }
             }
         }

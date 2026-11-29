@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.julesmeister.tipid.ui.components.TipidEyebrow
 import com.julesmeister.tipid.ui.components.TipidPrimaryButton
+import com.julesmeister.tipid.ui.components.TipidSheetOrPanel
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -57,7 +58,8 @@ internal fun PantryDatePickerSheet(
     today: LocalDate,
     latest: LocalDate,
     onDismiss: () -> Unit,
-    onConfirm: (LocalDate) -> Unit
+    onConfirm: (LocalDate) -> Unit,
+    asPanel: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -71,23 +73,7 @@ internal fun PantryDatePickerSheet(
     val monthFormat = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US) }
     val longFormat = remember { DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.US) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = colors.background,
-        tonalElevation = 0.dp,
-        dragHandle = {
-            Box(modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)) {
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(colors.outline)
-                )
-            }
-        }
-    ) {
+    TipidSheetOrPanel(asPanel = asPanel, onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

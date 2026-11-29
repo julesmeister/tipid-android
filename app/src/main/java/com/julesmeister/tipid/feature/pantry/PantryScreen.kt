@@ -27,9 +27,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -89,6 +91,8 @@ import com.julesmeister.tipid.ui.components.TipidFullScreenLoading
 import com.julesmeister.tipid.ui.components.TipidPrimaryButton
 import com.julesmeister.tipid.ui.components.TipidScreen
 import com.julesmeister.tipid.ui.components.TipidSearchField
+import com.julesmeister.tipid.ui.components.TipidSheetOrPanel
+import com.julesmeister.tipid.ui.components.tipidUseSidePanel
 import com.julesmeister.tipid.ui.components.TipidSecondaryButton
 import com.julesmeister.tipid.ui.components.TipidStatusDot
 import com.julesmeister.tipid.ui.icons.TipidIcons
@@ -104,6 +108,7 @@ fun PantryScreen(
     val provenanceByPantryId by
         viewModel.purchaseProvenance.collectAsStateWithLifecycle()
     val today = remember { LocalDate.now() }
+    val sidePanel = tipidUseSidePanel()
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var datePickerId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -156,7 +161,9 @@ fun PantryScreen(
 
     val spacing = TipidThemeTokens.spacing
 
+    Row(modifier = Modifier.fillMaxSize()) {
     TipidScreen(
+        modifier = Modifier.weight(1f),
         contentPadding = PaddingValues(
             horizontal = spacing.screenHorizontal,
             vertical = spacing.small
@@ -314,20 +321,18 @@ fun PantryScreen(
             }
 
             else -> {
-                groups.forEach { group ->
-                    item(key = "group-" + group.title) {
-                        CategoryCard(
-                            group = group,
-                            today = today,
-                            isEditMode = uiState.isEditMode,
-                            selectedIds = uiState.selectedIds,
-                            onOpen = { pantryItem -> detailId = pantryItem.id },
-                            onToggle = viewModel::toggleSelection,
-                            onLongPress = viewModel::enterEditModeWith,
-                            onToggleGroup = viewModel::toggleGroup
-                        )
-                    }
-                }
+                  item(key = "pantry-masonry") {
+                      PantryMasonry(
+                          groups = groups,
+                          today = today,
+                          isEditMode = uiState.isEditMode,
+                          selectedIds = uiState.selectedIds,
+                          onOpen = { pantryItem -> detailId = pantryItem.id },
+                          onToggle = viewModel::toggleSelection,
+                          onLongPress = viewModel::enterEditModeWith,
+                          onToggleGroup = viewModel::toggleGroup
+                      )
+                  }
             }
         }
 
@@ -340,6 +345,7 @@ fun PantryScreen(
             AddIngredientSheet(
                 today = today,
                 errorMessage = uiState.errorMessage,
+                  asPanel = sidePanel,
                 initial = editing,
                 onDismiss = {
                     if (editing != null) viewModel.stopEditing() else viewModel.hideAddDialog()
@@ -373,8 +379,9 @@ fun PantryScreen(
     }
 
     val detailItem = detailId?.let { id -> uiState.allItems.firstOrNull { it.id == id } }
-    if (detailItem != null) {
-        ItemDetailSheet(
+    if (detailItem != null && !(sidePanel && (editing != null || uiState.isAddDialogVisible))) {
+          ItemDetailSheet(
+              asPanel = sidePanel,
             item = detailItem,
             provenance = provenanceByPantryId[detailItem.id],
             today = today,
@@ -402,7 +409,8 @@ fun PantryScreen(
     val datePickerItem = datePickerId?.let { id -> uiState.allItems.firstOrNull { it.id == id } }
     if (datePickerItem != null) {
         val expiry = datePickerItem.expiryDate
-        PantryDatePickerSheet(
+          PantryDatePickerSheet(
+              asPanel = sidePanel,
             title = "When did you buy it?",
             initial = datePickerItem.purchaseDate,
             today = today,
@@ -458,6 +466,7 @@ fun PantryScreen(
                 }
             }
         )
+    }
     }
 }
 
@@ -1278,24 +1287,10 @@ private fun ItemDetailSheet(
     onOpenReceipt: (String) -> Unit,
     onEdit: () -> Unit,
     onPickPurchaseDate: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+      asPanel: Boolean = false
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.background,
-        tonalElevation = 0.dp,
-        dragHandle = {
-            Box(modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)) {
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outline)
-                )
-            }
-        }
-    ) {
+      TipidSheetOrPanel(asPanel = asPanel, onDismiss = onDismiss, skipPartiallyExpanded = false) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1593,6 +1588,61 @@ private fun DetailTile(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1
             )
+        }
+    }
+}
+
+/** Category cards in a masonry grid; columns follow the list width, so the side panel narrows it. */
+@Composable
+private fun PantryMasonry(
+    groups: List<PantryGroup>,
+    today: LocalDate,
+    isEditMode: Boolean,
+    selectedIds: Set<String>,
+    onOpen: (PantryItem) -> Unit,
+    onToggle: (String) -> Unit,
+    onLongPress: (String) -> Unit,
+    onToggleGroup: (List<String>) -> Unit
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val columns = when {
+            maxWidth >= 900.dp -> 3
+            maxWidth >= 560.dp -> 2
+            else -> 1
+        }
+        val placed = remember(groups, columns) {
+            PantryLogic.masonryIndices(
+                groups.map { PantryLogic.estimatedCardHeight(it.items.size) },
+                columns
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            placed.forEach { indices ->
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    indices.forEach { index ->
+                        val group = groups[index]
+                        key(group.title) {
+                            CategoryCard(
+                                group = group,
+                                today = today,
+                                isEditMode = isEditMode,
+                                selectedIds = selectedIds,
+                                onOpen = onOpen,
+                                onToggle = onToggle,
+                                onLongPress = onLongPress,
+                                onToggleGroup = onToggleGroup
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -37,6 +37,7 @@ import com.julesmeister.tipid.domain.model.PantryUnit
 import com.julesmeister.tipid.feature.home.DiscoverLogic
 import com.julesmeister.tipid.ui.components.TipidEyebrow
 import com.julesmeister.tipid.ui.components.TipidPrimaryButton
+import com.julesmeister.tipid.ui.components.TipidSheetOrPanel
 import com.julesmeister.tipid.ui.theme.TipidThemeTokens
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -65,7 +66,8 @@ internal fun AddIngredientSheet(
     errorMessage: String?,
     onDismiss: () -> Unit,
     onSave: (String, Double, PantryUnit, PantryCategory, LocalDate?, LocalDate?, Boolean) -> Unit,
-    initial: PantryItem? = null
+    initial: PantryItem? = null,
+    asPanel: Boolean = false
 ) {
     val spacing = TipidThemeTokens.spacing
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -108,13 +110,7 @@ internal fun AddIngredientSheet(
     val expiryOptions: List<ExpiryOption?> =
         if (keptExpiry != null) listOf<ExpiryOption?>(null) + ExpiryOption.entries else ExpiryOption.entries
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
-        tonalElevation = 0.dp,
-        dragHandle = { SheetHandle() }
-    ) {
+    TipidSheetOrPanel(asPanel = asPanel, onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

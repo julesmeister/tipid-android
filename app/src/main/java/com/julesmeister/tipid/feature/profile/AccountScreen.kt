@@ -2,6 +2,13 @@ package com.julesmeister.tipid.feature.profile
 import com.julesmeister.tipid.ui.components.TipidProfileHeader
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -27,6 +34,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,6 +67,8 @@ import com.julesmeister.tipid.ui.components.TipidListRow
 import com.julesmeister.tipid.ui.components.TipidPageHeader
 import com.julesmeister.tipid.ui.components.TipidPrimaryButton
 import com.julesmeister.tipid.ui.components.TipidScreen
+import com.julesmeister.tipid.ui.components.TipidSidePanelHost
+import com.julesmeister.tipid.ui.components.tipidUseSidePanel
 import com.julesmeister.tipid.ui.components.TipidSectionTitle
 import com.julesmeister.tipid.ui.components.TipidStatusDot
 import com.julesmeister.tipid.ui.theme.TipidThemeTokens
@@ -73,38 +84,93 @@ fun AccountScreen(
     onSignOut: () -> Unit
 ) {
     var showHousehold by rememberSaveable(profile?.id) { mutableStateOf(false) }
-    val householdVisible = profile != null && showHousehold
-    BackHandler(enabled = householdVisible) { showHousehold = false }
-
-    if (householdVisible) {
-        HouseholdScreen(onBack = { showHousehold = false })
-        return
-    }
-
     var showPreferences by rememberSaveable(profile?.id) { mutableStateOf(false) }
-    val preferencesVisible = profile != null && showPreferences
-    BackHandler(enabled = preferencesVisible) { showPreferences = false }
-
-    if (preferencesVisible) {
-        PreferencesScreen(onBack = { showPreferences = false })
-        return
-    }
-
     var showNotifications by rememberSaveable(profile?.id) { mutableStateOf(false) }
+    var listVersion by remember { mutableIntStateOf(0) }
+    val householdVisible = profile != null && showHousehold
+    val preferencesVisible = profile != null && showPreferences
     val notificationsVisible = profile != null && showNotifications
-    BackHandler(enabled = notificationsVisible) { showNotifications = false }
-
-    if (notificationsVisible) {
-        NotificationCenterScreen(
-            onBack = { showNotifications = false },
-            onOpenPreferences = {
-                showNotifications = false
-                showPreferences = true
+    val sidePanel = tipidUseSidePanel()
+    fun openOnly(which: Int) {
+        showHousehold = which == 1
+        showPreferences = which == 2
+        showNotifications = which == 3
+        listVersion += 1
+    }
+    val page = when {
+        householdVisible -> 1
+        preferencesVisible -> 2
+        notificationsVisible -> 3
+        else -> 0
+    }
+    val lastPage = remember { intArrayOf(1) }
+    if (page != 0) lastPage[0] = page
+    val closePanel: () -> Unit = { openOnly(0) }
+    if (!sidePanel) {
+        BackHandler(enabled = page != 0, onBack = closePanel)
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = { accountPageTransition(initialState, targetState) },
+            label = "accountPages"
+        ) { target ->
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                when (target) {
+                    1 -> HouseholdScreen(onBack = closePanel)
+                    2 -> PreferencesScreen(onBack = closePanel)
+                    3 -> NotificationCenterScreen(onBack = closePanel, onOpenPreferences = { openOnly(2) })
+                    else -> AccountList(
+                        profile = profile,
+                        onSignOut = onSignOut,
+                        onOpenHousehold = { openOnly(1) },
+                        onOpenPreferences = { openOnly(2) },
+                        onOpenNotifications = { openOnly(3) },
+                        refresh = listVersion,
+                        modifier = Modifier
+                    )
+                }
             }
-        )
+        }
         return
     }
-    TipidScreen {
+    Row(modifier = Modifier.fillMaxSize()) {
+        AccountList(
+            profile = profile,
+            onSignOut = onSignOut,
+            onOpenHousehold = { openOnly(1) },
+            onOpenPreferences = { openOnly(2) },
+            onOpenNotifications = { openOnly(3) },
+            refresh = listVersion,
+            modifier = Modifier.weight(1f)
+        )
+        TipidSidePanelHost(open = page != 0, onClose = closePanel) {
+            AnimatedContent(
+                targetState = lastPage[0],
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
+                label = "accountPanel"
+            ) { target ->
+                when (target) {
+                    1 -> HouseholdScreen(onBack = closePanel)
+                    2 -> PreferencesScreen(onBack = closePanel)
+                    3 -> NotificationCenterScreen(onBack = closePanel, onOpenPreferences = { openOnly(2) })
+                    else -> Unit
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountList(
+    profile: UserProfile?,
+    onSignOut: () -> Unit,
+    onOpenHousehold: () -> Unit,
+    onOpenPreferences: () -> Unit,
+    onOpenNotifications: () -> Unit,
+    refresh: Int,
+    modifier: Modifier = Modifier
+) {
+    TipidScreen(modifier = modifier) {
         item {
             TipidProfileHeader(
                 name = ProfileSetupPresentation.previewName(profile?.displayName.orEmpty()),
@@ -122,15 +188,15 @@ fun AccountScreen(
                 ProfileKitchenCard()
             }
             item {
-                HouseholdEntryCard(onOpen = { showHousehold = true })
+                HouseholdEntryCard(onOpen = onOpenHousehold)
             }
 
             item {
-                PreferencesEntryCard(onOpen = { showPreferences = true })
+                key(refresh) { PreferencesEntryCard(onOpen = onOpenPreferences) }
             }
 
             item {
-                NotificationEntryCard(onOpen = { showNotifications = true })
+                key(refresh) { NotificationEntryCard(onOpen = onOpenNotifications) }
             }
         }
 
@@ -575,5 +641,23 @@ private fun ProfileGroup(
                 content = content
             )
         }
+    }
+}
+
+/** Slide in from the right when opening, slide out to the right when closing. */
+private fun accountPageTransition(from: Int, to: Int): ContentTransform {
+    val slide = tween<IntOffset>(300, easing = FastOutSlowInEasing)
+    val fade = tween<Float>(220)
+    return when {
+        from == 0 && to != 0 -> (
+            slideInHorizontally(slide) { it } + fadeIn(fade)
+        ) togetherWith (
+            slideOutHorizontally(slide) { -it / 4 } + fadeOut(fade)
+        )
+        to == 0 -> (
+            (slideInHorizontally(slide) { -it / 4 } + fadeIn(fade)) togetherWith
+                (slideOutHorizontally(slide) { it } + fadeOut(fade))
+        ).apply { targetContentZIndex = -1f }
+        else -> fadeIn(fade) togetherWith fadeOut(fade)
     }
 }

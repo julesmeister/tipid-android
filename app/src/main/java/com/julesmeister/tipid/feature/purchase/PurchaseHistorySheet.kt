@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -15,6 +16,9 @@ import androidx.compose.ui.graphics.Color
 import com.julesmeister.tipid.ui.components.TipidArtwork
 import java.time.YearMonth
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -53,6 +57,8 @@ import com.julesmeister.tipid.ui.components.TipidListIcon
 import com.julesmeister.tipid.ui.components.TipidListItem
 import com.julesmeister.tipid.ui.components.TipidListTone
 import com.julesmeister.tipid.ui.components.TipidSummaryStrip
+import com.julesmeister.tipid.ui.components.tipidSidePanelWidth
+import com.julesmeister.tipid.ui.components.tipidUseSidePanel
 import com.julesmeister.tipid.ui.icons.TipidIcons
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -97,6 +103,15 @@ internal fun PurchaseHistoryView(
         selectedId = null
     }
 
+    if (tipidUseSidePanel()) {
+        PurchaseHistorySplit(
+            purchases = purchases,
+            selected = selectedPurchase,
+            items = selectedItems,
+            onSelect = { selectedId = it }
+        )
+        return
+    }
     AnimatedContent(
         targetState = selectedPurchase,
         transitionSpec = {
@@ -838,3 +853,33 @@ private fun formatQuantity(
             .stripTrailingZeros()
             .toPlainString()
     }
+
+/** Landscape tablet: the receipt list on the left, the selected receipt in a right column. */
+@Composable
+private fun PurchaseHistorySplit(
+    purchases: List<PurchaseSummaryRow>,
+    selected: PurchaseSummaryRow?,
+    items: List<PurchaseItemDetailRow>,
+    onSelect: (String?) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            PurchaseHistoryList(purchases = purchases, onOpen = { onSelect(it) })
+        }
+        AnimatedVisibility(
+            visible = selected != null,
+            enter = expandHorizontally(tween(260), expandFrom = Alignment.End) + fadeIn(tween(200)),
+            exit = shrinkHorizontally(tween(200), shrinkTowards = Alignment.End) + fadeOut(tween(120))
+        ) {
+            Box(modifier = Modifier.width(tipidSidePanelWidth())) {
+                if (selected != null) {
+                    PurchaseDetail(purchase = selected, items = items, onBack = { onSelect(null) })
+                }
+            }
+        }
+    }
+}

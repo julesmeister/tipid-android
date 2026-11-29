@@ -120,4 +120,23 @@ object PantryLogic {
             .replaceFirstChar { it.titlecase(Locale.US) }
 
     fun formatDate(date: LocalDate): String = date.format(DATE_FORMAT)
+
+    /** Greedy masonry placement: each card goes to the shortest column; ties go left. */
+    fun masonryIndices(heights: List<Int>, columns: Int): List<List<Int>> {
+        val count = columns.coerceAtLeast(1)
+        val placed = List(count) { mutableListOf<Int>() }
+        val totals = IntArray(count)
+        heights.forEachIndexed { index, height ->
+            var shortest = 0
+            for (column in 1 until count) {
+                if (totals[column] < totals[shortest]) shortest = column
+            }
+            placed[shortest].add(index)
+            totals[shortest] += height
+        }
+        return placed
+    }
+
+    /** Rough card height in dp: a header plus one row per ingredient. Balances columns only. */
+    fun estimatedCardHeight(itemCount: Int): Int = 56 + 54 * itemCount
 }
