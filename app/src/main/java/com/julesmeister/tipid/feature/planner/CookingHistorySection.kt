@@ -20,7 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.julesmeister.tipid.data.local.cooking.CookedMealRatingEntity
+
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.julesmeister.tipid.ui.components.TipidEyebrow
 import com.julesmeister.tipid.ui.components.TipidListBadge
@@ -100,7 +100,7 @@ internal fun CookingHistorySection(
 @Composable
 private fun CookingHistoryMealRow(
     meal: CookingHistoryMeal,
-    rating: CookedMealRatingEntity?,
+    rating: CookedMealRating?,
     showDivider: Boolean,
     onRate: () -> Unit
 ) {

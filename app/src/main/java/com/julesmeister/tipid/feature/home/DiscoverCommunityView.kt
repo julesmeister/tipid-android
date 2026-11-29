@@ -1285,7 +1285,7 @@ private fun MyKitchenRatings() {
           .sortedByDescending { it.updatedAtEpochMillis }
       val mine = (
           cooked.map { KitchenRating(it.recipeName, it.stars, it.review, it.updatedAtEpochMillis) } +
-              quick.values.filter { it.stars in 1..5 }
+              quick.values.filter { it.stars in 1..5 && !it.mealKey.startsWith("cooked:") }
                   .map { KitchenRating(it.title, it.stars, it.review, it.updatedAtEpochMillis) }
           ).sortedByDescending { it.at }
     val colors = MaterialTheme.colorScheme

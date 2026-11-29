@@ -47,6 +47,8 @@ class RoomMigrationsTest {
         assertEquals(11, MIGRATION_10_11.endVersion)
         assertEquals(11, MIGRATION_11_12.startVersion)
         assertEquals(12, MIGRATION_11_12.endVersion)
+        assertEquals(12, MIGRATION_12_13.startVersion)
+        assertEquals(13, MIGRATION_12_13.endVersion)
     }
 
     @Test
@@ -83,5 +85,22 @@ class RoomMigrationsTest {
         assertTrue(schemaText(12).contains(table("cooked_meal_ratings")))
         assertTrue(schemaText(12).contains(table("meal_reactions")))
         assertTrue(schemaText(12).contains("\"version\":12"))
+    }
+
+    @Test
+    fun migration1213FoldsRatingsIntoReactions() {
+        val sql = statementsOf(MIGRATION_12_13)
+        assertTrue(sql.contains("INSERT OR REPLACE INTO meal_reactions"))
+        assertTrue(sql.contains("FROM cooked_meal_ratings"))
+        assertTrue(sql.contains("DROP TABLE IF EXISTS cooked_meal_ratings"))
+        assertTrue(sql.contains("'cooked:' || cookedMealId"))
+    }
+
+    @Test
+    fun schema13HasOneRatingStore() {
+        val exported = schemaText(13)
+        assertFalse(exported.contains(table("cooked_meal_ratings")))
+        assertTrue(exported.contains(table("meal_reactions")))
+        assertTrue(exported.contains("\"version\":13"))
     }
 }
