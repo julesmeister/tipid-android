@@ -24,6 +24,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.julesmeister.tipid.feature.planner.CalendarLogic
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -61,9 +64,14 @@ class NextGroceryViewModel @Inject constructor(
     private val allRecipes = recipeRepository.observeAll()
     private val allPantry = pantryRepository.observeAll()
     private val allGroceries = groceryRepository.observeAll()
-    val weekPlans = mealPlanRepository.observeRange(
-        MealPlanRange(today, today.plusDays(6))
-    ).stateIn(
+    private val weekStart = MutableStateFlow(CalendarLogic.weekStart(today))
+    val weekStartState: StateFlow<LocalDate> = weekStart
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val weekPlans = weekStart.flatMapLatest { start ->
+        mealPlanRepository.observeRange(
+        MealPlanRange(start, start.plusDays(6))
+    ) }.stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList<MealPlan>()
     )
     private val allPlans = mealPlanRepository.observeRange(
@@ -193,6 +201,10 @@ class NextGroceryViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), NextGroceryUiState())
 
     fun assignWeekMeal(date: LocalDate, slot: MealSlot, recipeId: String) {
+        if (date.isBefore(today)) {
+            message.value = "Pick today or a later day."
+            return
+        }
         viewModelScope.launch {
             try {
                 val recipe = allRecipes.first().firstOrNull { it.id == recipeId }
@@ -224,6 +236,40 @@ class NextGroceryViewModel @Inject constructor(
             }
         }
     }
+
+    fun shiftWeek(steps: Long) {
+        weekStart.value = weekStart.value.plusWeeks(steps)
+    }
+
+    fun resetWeek() {
+        weekStart.value = CalendarLogic.weekStart(today)
+    }
+
+    /** Estimated ingredient cost per planned day, from recorded prices only. */
+    val weekDayCosts: StateFlow<Map<LocalDate, Double>> = combine(
+        weekPlans, allRecipes, priceObservations
+    ) { plans, recipes, prices ->
+        val byId = recipes.associateBy { it.id }
+        plans.groupBy { it.date }.mapValues { entry ->
+            val needs = entry.value.flatMap { plan ->
+                val recipe = byId[plan.recipeId] ?: return@flatMap emptyList<NextGrocerySuggestion>()
+                val factor = plan.servings.toDouble() / recipe.servings.coerceAtLeast(1)
+                recipe.ingredients.filter { !it.optional && it.quantity > 0.0 }.map { ingredient ->
+                    NextGrocerySuggestion(
+                        name = ingredient.displayName,
+                        quantity = ingredient.quantity * factor,
+                        unit = ingredient.unit,
+                        priority = NextGroceryPriority.MEAL_PLAN,
+                        reason = "Planned meal",
+                        recipeNames = listOf(recipe.name)
+                    )
+                }
+            }
+            NextGroceryPricing.estimate(needs, prices).lowestRecordedTotal
+        }
+    }.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyMap<LocalDate, Double>()
+    )
 
     fun clearMessage() {
         message.value = null

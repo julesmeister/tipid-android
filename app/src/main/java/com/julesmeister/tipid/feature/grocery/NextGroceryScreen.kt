@@ -4,13 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,12 +16,16 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.julesmeister.tipid.domain.model.GroceryItem
-import com.julesmeister.tipid.ui.components.TipidEyebrow
+import com.julesmeister.tipid.feature.planner.CalendarLogic
+import com.julesmeister.tipid.ui.components.TipidHeaderPill
+import com.julesmeister.tipid.ui.components.TipidHeaderStepper
 import com.julesmeister.tipid.ui.components.TipidListEmpty
 import com.julesmeister.tipid.ui.components.TipidPrimaryButton
 import com.julesmeister.tipid.ui.components.TipidScreen
+import com.julesmeister.tipid.ui.components.TipidScreenHeader
 import com.julesmeister.tipid.ui.components.tipidPageColumnsFor
 import com.julesmeister.tipid.ui.components.tipidScreenWidth
+import java.time.LocalDate
 
 /** Tablet destination in the bottom bar. */
 @Composable
@@ -49,8 +51,12 @@ private fun NextGroceryContent(
     val groceryItems by viewModel.groceryItems.collectAsStateWithLifecycle()
     val prices by viewModel.priceSummary.collectAsStateWithLifecycle()
     val weekPlans by viewModel.weekPlans.collectAsStateWithLifecycle()
-    var showWeek by remember { mutableStateOf(false) }
+    val weekStart by viewModel.weekStartState.collectAsStateWithLifecycle()
+    val dayCosts by viewModel.weekDayCosts.collectAsStateWithLifecycle()
+    var showWeek by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<GroceryItem?>(null) }
+    val today = remember { LocalDate.now() }
+    val currentWeek = remember { CalendarLogic.weekStart(today) }
     val toBuy = state.toBuy
     val listedTotal = groceryItems.sumOf { it.estimatedPrice ?: 0.0 }
     val wide = tipidPageColumnsFor(tipidScreenWidth()) > 1
@@ -72,15 +78,26 @@ private fun NextGroceryContent(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                TipidEyebrow(text = "Next grocery")
-                Text(text = "What to buy next", style = MaterialTheme.typography.titleLarge)
+        TipidScreenHeader(
+            title = if (showWeek) CalendarLogic.weekRangeLabel(weekStart) else "What to buy next",
+            eyebrow = "Next grocery",
+            actions = {
+                if (showWeek) {
+                    if (weekStart != currentWeek) {
+                        TipidHeaderPill(text = "This week", onClick = viewModel::resetWeek)
+                    }
+                    TipidHeaderStepper(
+                        onPrevious = { viewModel.shiftWeek(-1) },
+                        onNext = { viewModel.shiftWeek(1) }
+                    )
+                } else if (onDashboard != null) {
+                    TipidHeaderPill(text = "Dashboard", onClick = onDashboard)
+                }
+            },
+            below = {
+                NextGroceryViewSelector(showWeek = showWeek, onChange = { showWeek = it })
             }
-            if (onDashboard != null) {
-                TextButton(onClick = onDashboard) { Text("Dashboard") }
-            }
-        }
+        )
         NextGroceryMealGallery(
             recipes = gallery.first,
             selected = gallery.second,
@@ -88,23 +105,18 @@ private fun NextGroceryContent(
             onServings = viewModel::changeRecipeServings
         )
         state.message?.let { NextGroceryNotice(message = it, onDismiss = viewModel::clearMessage) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = { showWeek = false }) {
-                Text(if (showWeek) "List" else "List \u2713")
-            }
-            TextButton(onClick = { showWeek = true }) {
-                Text(if (showWeek) "Week \u2713" else "Week")
-            }
-        }
         if (showWeek) {
-            NextGroceryWeekView(
-                start = java.time.LocalDate.now(),
-                plans = weekPlans, recipes = gallery.first, selected = gallery.second,
+            NextGroceryWeekPlanner(
+                weekStart = weekStart,
+                today = today,
+                plans = weekPlans,
+                dayCosts = dayCosts,
+                recipes = gallery.first,
+                selected = gallery.second,
                 onAssign = viewModel::assignWeekMeal,
                 onRemove = viewModel::removeWeekMeal
             )
-        } else {
-        if (wide) {
+        } else if (wide) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -128,7 +140,6 @@ private fun NextGroceryContent(
             NextGroceryEstimateCard(prices, listedTotal, groceryItems.size)
             ToBuySection(toBuy, prices, viewModel)
             NextGroceryGroceryList(items = groceryItems, onEdit = { editing = it })
-        }
         }
     }
 }
