@@ -16,6 +16,9 @@ import com.julesmeister.tipid.data.local.mealplan.MealPlanEntity
 
 import com.julesmeister.tipid.data.local.cooking.MealReactionDao
 import com.julesmeister.tipid.data.local.cooking.MealReactionEntity
+import com.julesmeister.tipid.data.local.household.HouseholdDao
+import com.julesmeister.tipid.data.local.household.HouseholdEntity
+import com.julesmeister.tipid.data.local.household.HouseholdMemberEntity
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
@@ -43,9 +46,11 @@ import com.julesmeister.tipid.data.local.purchase.PurchaseItemEntity
         RecipeStepEntity::class,
         RecipeFavoriteEntity::class,
           
-          MealReactionEntity::class
+          MealReactionEntity::class,
+          HouseholdEntity::class,
+          HouseholdMemberEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = true
 )
 abstract class TipidDatabase : RoomDatabase() {
@@ -68,4 +73,5 @@ abstract class TipidDatabase : RoomDatabase() {
     abstract fun recipeDao(): RecipeDao
     
     abstract fun mealReactionDao(): MealReactionDao
+    abstract fun householdDao(): HouseholdDao
 }

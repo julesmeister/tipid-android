@@ -1,5 +1,7 @@
 package com.julesmeister.tipid.feature.profile
 
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -73,6 +75,8 @@ private enum class HouseholdSetupStep { Overview, Edit, Review }
 /** Profile entry: one tappable row in the same grouped style as the rest of Profile. */
 @Composable
 internal fun HouseholdEntryCard(onOpen: () -> Unit) {
+    val entryModel: HouseholdViewModel = hiltViewModel()
+    val household by entryModel.household.collectAsStateWithLifecycle()
     val spacing = TipidThemeTokens.spacing
 
     Column(verticalArrangement = Arrangement.spacedBy(spacing.extraSmall)) {
@@ -87,8 +91,9 @@ internal fun HouseholdEntryCard(onOpen: () -> Unit) {
         ) {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
                 TipidListItem(
-                    title = "Your household",
-                    supporting = "Share a pantry, grocery list, and meal plan",
+                    title = household?.name ?: "Your household",
+                    supporting = household?.let { householdMembersLabel(it.members.size) }
+                          ?: "Share a pantry, grocery list, and meal plan",
                     leading = {
                         TipidListIcon(icon = TipidIcons.Profile, emphasized = true)
                     },
@@ -97,7 +102,7 @@ internal fun HouseholdEntryCard(onOpen: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            TipidListBadge(text = "Set up")
+                            TipidListBadge(text = if (household != null) "Manage" else "Set up")
                             TipidListChevron()
                         }
                     },
@@ -115,6 +120,8 @@ internal fun HouseholdScreen(onBack: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     val step = HouseholdSetupStep.valueOf(stepName)
     val trimmedName = name.trim()
+    val model: HouseholdViewModel = hiltViewModel()
+    val household by model.household.collectAsStateWithLifecycle()
 
     fun goTo(next: HouseholdSetupStep) {
         stepName = next.name
@@ -129,6 +136,11 @@ internal fun HouseholdScreen(onBack: () -> Unit) {
     }
 
     BackHandler(enabled = step != HouseholdSetupStep.Overview) { goBack() }
+    val current = household
+    if (current != null) {
+        HouseholdManageScreen(state = current, model = model, onBack = onBack)
+        return
+    }
 
     TipidScreen {
         item {
@@ -151,7 +163,7 @@ internal fun HouseholdScreen(onBack: () -> Unit) {
                     HouseholdSetupStep.Edit -> HouseholdNameStep(
                         name = name,
                         onNameChange = { name = it.take(40) },
-                        onContinue = { goTo(HouseholdSetupStep.Review) }
+                        onContinue = { model.create(trimmedName) }
                     )
 
                     HouseholdSetupStep.Review -> HouseholdReview(
@@ -218,7 +230,7 @@ private fun HouseholdTopBar(step: HouseholdSetupStep, onBack: () -> Unit) {
 
             if (step != HouseholdSetupStep.Overview) {
                 Text(
-                    text = if (step == HouseholdSetupStep.Edit) "Step 1 of 2" else "Step 2 of 2",
+                    text = "Step 1 of 1",
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.onSurfaceVariant
                 )
@@ -226,7 +238,7 @@ private fun HouseholdTopBar(step: HouseholdSetupStep, onBack: () -> Unit) {
         }
 
         if (step != HouseholdSetupStep.Overview) {
-            HouseholdProgress(filled = if (step == HouseholdSetupStep.Edit) 1 else 2)
+            HouseholdProgress(filled = 2)
         }
     }
 }
@@ -359,7 +371,7 @@ private fun HouseholdOverview(
                 onClick = onStart
             )
             Text(
-                text = "Preview: households are not saved or shared yet.",
+                text = "Saved on this device. Invitations and sharing come later.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -408,7 +420,7 @@ private fun HouseholdNameStep(
         }
 
         TipidPrimaryButton(
-            text = "Review setup",
+            text = "Create household",
             onClick = onContinue,
             enabled = trimmed.isNotEmpty()
         )
@@ -482,6 +494,105 @@ private fun HouseholdReview(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(text = "Discard draft", color = colors.error)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun HouseholdManageScreen(
+    state: HouseholdUiState,
+    model: HouseholdViewModel,
+    onBack: () -> Unit
+) {
+    var newMember by rememberSaveable { mutableStateOf("") }
+    var nameDraft by rememberSaveable(state.id) { mutableStateOf(state.name) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    val renamed = nameDraft.trim()
+    val options = KeyboardOptions(
+        capitalization = KeyboardCapitalization.Words,
+        imeAction = ImeAction.Done
+    )
+    TipidScreen {
+        item { HouseholdTopBar(step = HouseholdSetupStep.Overview, onBack = onBack) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                HouseholdHero(
+                    eyebrow = "Household",
+                    title = state.name,
+                    subtitle = householdMembersLabel(state.members.size) + " \u00B7 saved on this device",
+                    seed = state.name.hashCode()
+                )
+                TipidListGroup(title = "Members") {
+                    state.members.forEachIndexed { index, member ->
+                        TipidListItem(
+                            title = member.displayName,
+                            supporting = if (member.isOwner) "Owner" else "Member",
+                            leading = { TipidListAvatar(name = member.displayName) },
+                            trailing = {
+                                if (member.isOwner) {
+                                    TipidListBadge(text = "Owner", tone = TipidListTone.Accent)
+                                } else {
+                                    TextButton(onClick = { model.removeMember(member.id) }) {
+                                        Text(text = "Remove", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            },
+                            density = TipidListDensity.Compact,
+                            showDivider = index < state.members.lastIndex
+                        )
+                    }
+                }
+                PantrySoftField(
+                    value = newMember,
+                    onValueChange = { newMember = it.take(40) },
+                    label = "Add someone you cook for",
+                    placeholder = "e.g. Mama",
+                    keyboardOptions = options
+                )
+                TipidPrimaryButton(
+                    text = "Add member",
+                    onClick = {
+                        model.addMember(state.id, newMember)
+                        newMember = ""
+                    },
+                    enabled = newMember.trim().isNotEmpty()
+                )
+                PantrySoftField(
+                    value = nameDraft,
+                    onValueChange = { nameDraft = it.take(40) },
+                    label = "Household name",
+                    placeholder = "e.g. Home",
+                    keyboardOptions = options
+                )
+                TipidPrimaryButton(
+                    text = "Save name",
+                    onClick = { model.rename(state.id, renamed) },
+                    enabled = renamed.isNotEmpty() && renamed != state.name
+                )
+                TextButton(
+                    onClick = {
+                        if (confirmDelete) {
+                            model.delete()
+                            onBack()
+                        } else {
+                            confirmDelete = true
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (confirmDelete) "Tap again to delete this household" else "Delete household",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                Text(
+                    text = "Invitations and sharing come when accounts connect.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

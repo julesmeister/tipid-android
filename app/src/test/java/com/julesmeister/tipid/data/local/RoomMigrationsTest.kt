@@ -103,4 +103,23 @@ class RoomMigrationsTest {
         assertTrue(exported.contains(table("meal_reactions")))
         assertTrue(exported.contains("\"version\":13"))
     }
+
+    @Test
+    fun migration1314CreatesHouseholdTables() {
+        assertEquals(13, MIGRATION_13_14.startVersion)
+        assertEquals(14, MIGRATION_13_14.endVersion)
+        val sql = statementsOf(MIGRATION_13_14)
+        val exported = schemaText(14)
+        assertTrue(sql.contains("households"))
+        assertTrue(sql.contains("household_members"))
+        assertTrue(sql.contains("index_household_members_householdId"))
+        assertTrue(exported.contains(table("households")))
+        assertTrue(exported.contains(table("household_members")))
+        val names = listOf("displayName", "isOwner", "householdId", "createdAtEpochMillis")
+        for (name in names) {
+            assertTrue("Migration misses " + name, sql.contains(name))
+            assertTrue("Schema 14 misses " + name, exported.contains(column(name)))
+        }
+        assertTrue(exported.contains("\"version\":14"))
+    }
 }
