@@ -158,6 +158,23 @@ interface PurchaseDao {
 
     @Query(
         """
+        SELECT
+            purchases.purchasedAtEpochDay AS day,
+            COALESCE(
+                purchases.declaredTotal,
+                (SELECT SUM(purchase_items.linePrice)
+                 FROM purchase_items
+                 WHERE purchase_items.purchaseId = purchases.id),
+                0.0
+            ) AS amount
+        FROM purchases
+        WHERE UPPER(purchases.currency) = 'PHP'
+        """
+    )
+    fun observePurchaseSpend(): Flow<List<PurchaseSpendRow>>
+
+    @Query(
+        """
         SELECT *
         FROM price_observations
         WHERE normalizedName = :normalizedName
@@ -177,3 +194,9 @@ interface PurchaseDao {
     )
     suspend fun deletePurchase(purchaseId: String)
 }
+
+/** One purchase day and its cost: declared total, else the sum of its line prices. */
+data class PurchaseSpendRow(
+    val day: Long,
+    val amount: Double
+)

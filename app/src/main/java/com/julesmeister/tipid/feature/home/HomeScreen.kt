@@ -198,6 +198,9 @@ fun HomeScreen(
                 }
             }
 
+            if (query.isBlank()) {
+                item { WeeklyBudgetCard() }
+            }
             item {
                 CompactSection(
                     title = "Shopping",
