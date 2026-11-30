@@ -185,13 +185,13 @@ internal fun CalendarAiPasteSheet(
                 TipidListGroup(
                     title = "Preview",
                     count = known.size,
-                    footer = "Meals already on your calendar are skipped."
+                    footer = "Meals already on your calendar are skipped. Meals on other dates are added on those dates."
                 ) {
                     known.forEachIndexed { index, meal ->
                         val duplicate = meal !in fresh
                         TipidListItem(
                             title = meal.title,
-                            overline = meal.date.format(dateFormat),
+                            overline = meal.date.format(dateFormat) + (if (meal.date !in dates) " \u00B7 outside this " + (if (dates.size == 1) "day" else "week") else ""),
                             supporting = (if (meal.servings == 1) "1 serving" else meal.servings.toString() + " servings") +
                                 (meal.note?.let { " \u00B7 " + it } ?: ""),
                             value = meal.slot.label,

@@ -11,6 +11,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
 import com.julesmeister.tipid.data.local.household.HouseholdIdentity
 
 @Singleton
@@ -19,8 +26,16 @@ class RoomRecipeRepository @Inject constructor(
     private val identity: HouseholdIdentity? = null
 ) : RecipeRepository {
 
-    override fun observeAll(): Flow<List<PantryRecipe>> =
-        dao.observeAll().map { rows -> rows.map { it.toDomain() } }
+    private val sharedScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** One shared recipe stream for every screen, mapped off the main thread. */
+    private val sharedAll: Flow<List<PantryRecipe>> = dao.observeAll()
+        .map { rows -> rows.map { it.toDomain() } }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .shareIn(sharedScope, SharingStarted.WhileSubscribed(5_000L, 0L), replay = 1)
+
+    override fun observeAll(): Flow<List<PantryRecipe>> = sharedAll
 
     override suspend fun getById(id: String): PantryRecipe? =
         dao.getById(id)?.toDomain()

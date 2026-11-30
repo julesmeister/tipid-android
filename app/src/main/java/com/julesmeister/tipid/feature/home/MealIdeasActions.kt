@@ -4,6 +4,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import com.julesmeister.tipid.ui.components.TipidArtwork
+import com.julesmeister.tipid.ui.components.TipidListCount
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -266,6 +272,8 @@ private fun PasteIdeasSheet(
     var text by remember(initial) { mutableStateOf(initial) }
     val n = state.selected.size
     val ready = state.ideas.isNotEmpty()
+    val wide = tipidUseSidePanel()
+    val replyMax = if (wide) 16 else if (ready) 3 else 8
     IdeasSheetFrame("Paste from AI", if (ready) "Review meal ideas" else "Paste the AI reply", onDismiss, footer = {
         if (ready) {
             TipidPrimaryButton(
@@ -276,32 +284,25 @@ private fun PasteIdeasSheet(
         }
     }, sideVisible = ready, side = {
         if (ready) {
-            TipidListGroup(title = "Found", count = state.ideas.size, subtitle = "$n selected to save") {
-                state.ideas.forEachIndexed { index, idea ->
-                    val on = index in state.selected
-                    TipidListItem(
-                        title = idea.name,
-                        overline = idea.category,
-                        supporting = listOfNotNull(idea.minutes?.let { "$it min" },
-                            idea.ingredients.size.toString() + " ingredients",
-                            idea.steps.size.toString() + " steps").joinToString(" \u00B7 "),
-                        leading = { TipidListThumbnail(seed = RecipeDraftLogic.artworkSeed(idea.name)) },
-                        trailing = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (idea.duplicate) TipidListBadge(text = "Saved", tone = TipidListTone.Warning)
-                                TipidListCheck(checked = on, onCheckedChange = { onToggle(index) })
-                            }
-                        },
-                        selected = on,
-                        showDivider = index < state.ideas.lastIndex,
-                        onClick = { onToggle(index) }
-                    )
-                }
-            }
+            FoundIdeasList(
+                ideas = state.ideas,
+                selected = state.selected,
+                onToggle = onToggle,
+                onSelectAll = { state.ideas.indices.filter { it !in state.selected }.forEach(onToggle) },
+                onSelectNone = { state.selected.toList().forEach(onToggle) }
+            )
         }
     }) {
         TipidFormTextArea(value = text, onValueChange = { text = it }, label = "AI reply",
-            placeholder = "Paste the JSON reply from your AI here", minLines = if (ready) 2 else 6)
+            placeholder = "Paste the JSON reply from your AI here",
+            minLines = if (ready) 2 else 6, maxLines = replyMax)
+        if (text.isNotBlank()) {
+            Text(
+                text = text.length.toString() + " characters \u00B7 scroll inside the box to see all",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TipidChip(label = "Paste from clipboard", size = TipidChipSize.Medium, onClick = {
                 val clip = mealIdeasClipboard(context).orEmpty()
@@ -314,6 +315,84 @@ private fun PasteIdeasSheet(
         }
     }
 }
+
+@Composable
+private fun FoundIdeasList(
+    ideas: List<MealIdeaDraft>,
+    selected: Set<Int>,
+    onToggle: (Int) -> Unit,
+    onSelectAll: () -> Unit,
+    onSelectNone: () -> Unit
+) {
+    val all = selected.size == ideas.size
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TipidEyebrow(text = "Found")
+            TipidListCount(count = ideas.size)
+            Text(
+                text = selected.size.toString() + " selected",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            TipidChip(label = if (all) "Select none" else "Select all", onClick = if (all) onSelectNone else onSelectAll)
+        }
+        ideas.forEachIndexed { index, idea ->
+            FoundIdeaCard(idea = idea, selected = index in selected, onToggle = { onToggle(index) })
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FoundIdeaCard(idea: MealIdeaDraft, selected: Boolean, onToggle: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val ingredients = idea.ingredients.size
+    val steps = idea.steps.size
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
+            .clickable(role = Role.Checkbox, onClick = onToggle),
+        shape = MaterialTheme.shapes.large,
+        color = if (selected) colors.surface else colors.surfaceContainer,
+        border = BorderStroke(
+            if (selected) 1.5.dp else 1.dp,
+            if (selected) colors.onBackground.copy(alpha = 0.5f) else colors.outlineVariant
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(modifier = Modifier.size(52.dp).clip(MaterialTheme.shapes.medium)) {
+                TipidArtwork(modifier = Modifier.size(52.dp), seed = RecipeDraftLogic.artworkSeed(idea.name))
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    TipidEyebrow(text = idea.category)
+                    Text(
+                        text = idea.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    idea.minutes?.let { TipidListBadge(text = "$it min") }
+                    TipidListBadge(text = ingredients.toString() + (if (ingredients == 1) " ingredient" else " ingredients"))
+                    TipidListBadge(text = steps.toString() + (if (steps == 1) " step" else " steps"))
+                    if (idea.duplicate) TipidListBadge(text = "Already saved", tone = TipidListTone.Warning)
+                }
+            }
+            TipidListCheck(checked = selected, onCheckedChange = { onToggle() })
+        }
+    }
+}
+
 
 @Composable
 private fun ArchivedIdeasSheet(

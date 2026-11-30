@@ -29,6 +29,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import com.julesmeister.tipid.feature.planner.CalendarLogic
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -173,7 +176,7 @@ class NextGroceryViewModel @Inject constructor(
         }
     }
 
-    private val combinedSuggestions = combine(
+    private val suggestionsSource = combine(
         allPlans, selectedRecipePlans, allRecipes, allPantry, allGroceries
     ) { values ->
         @Suppress("UNCHECKED_CAST")
@@ -187,11 +190,15 @@ class NextGroceryViewModel @Inject constructor(
         @Suppress("UNCHECKED_CAST")
         val groceries = values[4] as List<GroceryItem>
         NextGroceryLogic.build(today, plans + selected, recipes, pantry, groceries)
-    }
+    }.flowOn(Dispatchers.Default)
+
+    private val combinedSuggestions = suggestionsSource.shareIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000L), replay = 1
+    )
 
     val priceSummary = combine(combinedSuggestions, priceObservations) { items, prices ->
         NextGroceryPricing.estimate(items, prices)
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000L),
         NextGroceryPricing.estimate(emptyList(), emptyList())
     )
@@ -267,7 +274,7 @@ class NextGroceryViewModel @Inject constructor(
             }
             NextGroceryPricing.estimate(needs, prices).lowestRecordedTotal
         }
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyMap<LocalDate, Double>()
     )
 
@@ -288,7 +295,7 @@ class NextGroceryViewModel @Inject constructor(
         viewModelScope.launch {
             addLock.withLock {
                 try {
-                    val fresh = combinedSuggestions.first().filter { s ->
+                    val fresh = suggestionsSource.first().filter { s ->
                         s.priority != NextGroceryPriority.SKIP && s.quantity > 0.0 &&
                             (name == null || (s.name.equals(name, ignoreCase = true) && s.unit == unit))
                     }

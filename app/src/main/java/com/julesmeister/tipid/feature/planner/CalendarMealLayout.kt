@@ -26,6 +26,10 @@ import com.julesmeister.tipid.feature.pantry.PantryQuantityStepper
 import com.julesmeister.tipid.feature.pantry.PantrySoftField
 import com.julesmeister.tipid.ui.components.TipidEyebrow
 import com.julesmeister.tipid.ui.components.TipidPrimaryButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.heightIn
+import com.julesmeister.tipid.ui.components.tipidUseSidePanel
 import com.julesmeister.tipid.ui.icons.TipidIcons
 
 /** Callbacks for the meal sheet, so the layout pieces stay small. */
@@ -108,6 +112,7 @@ internal fun MealSheetRight(
     val view = c.onViewRecipe
     val showView = editor.isEditing && view != null
     val showCook = editor.isEditing && canCook
+    val wide = tipidUseSidePanel()
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(modifier = Modifier.mealSheetEntrance(start)) {
             PantrySoftField(
@@ -159,18 +164,39 @@ internal fun MealSheetRight(
                 if (!(showView && showCook)) Spacer(modifier = Modifier.weight(1f))
             }
         }
-        Box(modifier = Modifier.mealSheetEntrance(start + 3)) {
-            TipidPrimaryButton(
-                text = if (editor.isEditing) "Save changes" else "Add to calendar",
-                onClick = c.onSave
-            )
-        }
-        if (editor.isEditing) {
-            TextButton(
-                onClick = c.onDelete,
-                modifier = Modifier.fillMaxWidth().mealSheetEntrance(start + 4)
+        if (wide && editor.isEditing) {
+            Row(
+                modifier = Modifier.fillMaxWidth().mealSheetEntrance(start + 3),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = "Remove meal", color = MaterialTheme.colorScheme.error)
+                Button(
+                    onClick = c.onDelete,
+                    modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                ) {
+                    Text(text = "Remove meal", style = MaterialTheme.typography.labelLarge)
+                }
+                TipidPrimaryButton(text = "Save changes", onClick = c.onSave, modifier = Modifier.weight(1f))
+            }
+        } else {
+            Box(modifier = Modifier.mealSheetEntrance(start + 3)) {
+                TipidPrimaryButton(
+                    text = if (editor.isEditing) "Save changes" else "Add to calendar",
+                    onClick = c.onSave
+                )
+            }
+            if (editor.isEditing) {
+                TextButton(
+                    onClick = c.onDelete,
+                    modifier = Modifier.fillMaxWidth().mealSheetEntrance(start + 4)
+                ) {
+                    Text(text = "Remove meal", color = MaterialTheme.colorScheme.error)
+                }
             }
         }
     }

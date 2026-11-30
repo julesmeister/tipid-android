@@ -39,6 +39,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.asStateFlow
@@ -269,6 +271,7 @@ class CalendarViewModel @Inject constructor(
         today: LocalDate
     ): Flow<Map<String, CalendarLiveReadiness>> =
         combine(pantryRepository.observeAll(), recipeRepository.observeAll()) { pantryItems, storedList ->
+            val readinessRecipes = (storedList + DevelopmentRecipeCatalog.recipes).distinctBy { it.id }
             buildMap {
                 for (meal in meals) {
                     val readiness = CalendarLiveReadinessLogic.resolve(
@@ -276,12 +279,12 @@ class CalendarViewModel @Inject constructor(
                         plannedServings = meal.servings,
                         pantryItems = pantryItems,
                         today = today,
-                        recipes = (storedList + DevelopmentRecipeCatalog.recipes).distinctBy { it.id }
+                        recipes = readinessRecipes
                     )
                     if (readiness != null) put(meal.id, readiness)
                 }
             }
-        }
+        }.flowOn(Dispatchers.Default)
 
     fun openExistingMeal(
         meal: CalendarPlannedMeal

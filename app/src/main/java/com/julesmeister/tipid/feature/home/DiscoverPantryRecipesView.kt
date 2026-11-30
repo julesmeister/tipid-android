@@ -135,13 +135,14 @@ internal fun DiscoverPantryRecipesView(
         mutableStateOf<String?>(initialRecipeId)
     }
 
-    val allMatches =
+    val allMatches = remember(uiState.recommendations) {
         (
             uiState.recommendations.useTheseFirst +
                 uiState.recommendations.cookNow +
                 uiState.recommendations.almostThere +
                 uiState.recommendations.all
             ).distinctBy { it.recipe.id }
+    }
 
     val selected = allMatches.firstOrNull {
         it.recipe.id == selectedRecipeId
@@ -1042,24 +1043,27 @@ private fun RecipeLibrarySection(
 
     val filters = RecipeLibraryFilter.entries
     val activeFilter = filters[filterIndex.coerceIn(0, filters.lastIndex)]
-    val byFilter = recipes.filter { match ->
-        when (activeFilter) {
-            RecipeLibraryFilter.ALL -> true
-            RecipeLibraryFilter.READY -> match.canCookNow
-            RecipeLibraryFilter.AI -> match.isAiRecipe()
-            RecipeLibraryFilter.FAVORITES -> match.recipe.id in favoriteIds
+    val needle = query.trim().lowercase(Locale.US)
+    val visible = remember(recipes, activeFilter, favoriteIds, needle) {
+        recipes.filter { match ->
+            val inFilter = when (activeFilter) {
+                RecipeLibraryFilter.ALL -> true
+                RecipeLibraryFilter.READY -> match.canCookNow
+                RecipeLibraryFilter.AI -> match.isAiRecipe()
+                RecipeLibraryFilter.FAVORITES -> match.recipe.id in favoriteIds
+            }
+            inFilter && (needle.isEmpty() ||
+                match.recipe.name.lowercase(Locale.US).contains(needle) ||
+                match.recipe.ingredients.any { it.displayName.lowercase(Locale.US).contains(needle) })
         }
     }
-    val needle = query.trim().lowercase(Locale.US)
-    val visible = if (needle.isEmpty()) {
-        byFilter
-    } else {
-        byFilter.filter { match ->
-            match.recipe.name.lowercase(Locale.US).contains(needle) ||
-                match.recipe.ingredients.any {
-                    it.displayName.lowercase(Locale.US).contains(needle)
-                }
-        }
+    val tabCounts = remember(recipes, favoriteIds) {
+        listOf(
+            recipes.size,
+            recipes.count { it.canCookNow },
+            recipes.count { it.isAiRecipe() },
+            recipes.count { it.recipe.id in favoriteIds }
+        )
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1077,12 +1081,7 @@ private fun RecipeLibrarySection(
             tabs = filters.map { it.label },
             selectedIndex = filterIndex,
             onSelect = { filterIndex = it },
-            counts = listOf(
-                recipes.size,
-                recipes.count { it.canCookNow },
-                recipes.count { it.isAiRecipe() },
-                recipes.count { it.recipe.id in favoriteIds }
-            )
+            counts = tabCounts
         )
         if (visible.isEmpty()) {
             TipidListEmpty(

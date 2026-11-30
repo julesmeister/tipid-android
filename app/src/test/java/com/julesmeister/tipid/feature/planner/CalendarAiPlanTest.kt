@@ -55,11 +55,11 @@ class CalendarAiPlanTest {
     }
 
     @Test
-    fun rejectsDaysOutsideTheSelectedRange() {
+    fun acceptsDaysOutsideTheSelectedRange() {
         val text = plan("2026-11-28 | DINNER | Garlic rice | 2 | Uses rice")
         val result = CalendarAiPlan.parse(text, listOf(day.plusDays(1)), null)
-        assertTrue(result.meals.isEmpty())
-        assertFalse(result.issues.isEmpty())
+        assertEquals(1, result.meals.size)
+        assertTrue(result.issues.isEmpty())
     }
 
     @Test
@@ -98,5 +98,29 @@ class CalendarAiPlanTest {
         assertTrue(with.contains("USE RECIPE"))
         assertTrue(with.contains("chicken-adobo"))
         assertFalse(without.contains("RECIPES ALREADY SAVED"))
+    }
+
+    @Test
+    fun reusesASavedRecipeWithTheSameName() {
+        val text = plan("2026-11-28 | DINNER | chicken  adobo | 4 | Uses chicken".replace("  ", " "))
+        val result = CalendarAiPlan.parse(text, emptyList(), null, listOf(adobo))
+        assertEquals(1, result.meals.size)
+        assertTrue(result.meals[0].reused)
+        assertEquals("chicken-adobo", result.meals[0].recipe?.id)
+    }
+
+    @Test
+    fun aRecipeBlockWithASavedNameStillReusesTheSavedRecipe() {
+        val text = plan(
+            "2026-11-28 | DINNER | Chicken adobo | 4 | Uses chicken",
+            "RECIPE: Chicken adobo",
+            "SERVINGS: 4",
+            "INGREDIENT: Chicken | 500 | GRAM",
+            "STEP: Simmer.",
+            "END RECIPE"
+        )
+        val result = CalendarAiPlan.parse(text, emptyList(), null, listOf(adobo))
+        assertTrue(result.meals[0].reused)
+        assertEquals("chicken-adobo", result.meals[0].recipe?.id)
     }
 }

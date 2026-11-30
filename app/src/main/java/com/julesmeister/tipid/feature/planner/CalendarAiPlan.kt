@@ -196,10 +196,6 @@ internal object CalendarAiPlan {
                 issues.add(CalendarAiIssue(number, "Use a date such as " + (defaultDate ?: LocalDate.now()) + "."))
                 continue
             }
-            if (allowed.isNotEmpty() && date !in allowed) {
-                issues.add(CalendarAiIssue(number, date.toString() + " is outside the selected " + (if (allowed.size == 1) "day." else "week.")))
-                continue
-            }
             val slot = resolveSlot(parts[1])
             if (slot == null) {
                 issues.add(CalendarAiIssue(number, "Unknown slot " + parts[1] + ". Use BREAKFAST, LUNCH, SNACK or DINNER."))
@@ -238,8 +234,9 @@ internal object CalendarAiPlan {
             if (meal.reused) {
                 meal
             } else {
+                val named = saved.firstOrNull { it.name.trim().equals(meal.title.trim(), ignoreCase = true) }
                 val fresh = recipes[meal.title.lowercase(Locale.ROOT)]
-                val same = fresh?.let { CalendarRecipeDuplicates.findSaved(it, saved) }
+                val same = named ?: fresh?.let { CalendarRecipeDuplicates.findSaved(it, saved) }
                 if (same != null) {
                     meal.copy(recipe = same, reused = true)
                 } else {

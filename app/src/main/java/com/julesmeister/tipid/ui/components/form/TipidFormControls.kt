@@ -214,6 +214,7 @@ fun TipidFormTextArea(
     modifier: Modifier = Modifier,
     placeholder: String = "",
     minLines: Int = 3,
+    maxLines: Int = Int.MAX_VALUE,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -241,6 +242,7 @@ fun TipidFormTextArea(
             cursorBrush = SolidColor(colors.onBackground),
             keyboardOptions = keyboardOptions,
             minLines = minLines,
+            maxLines = maxLines,
             decorationBox = { inner ->
                 Box {
                     if (value.isEmpty() && placeholder.isNotEmpty()) {
