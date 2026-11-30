@@ -1,537 +1,180 @@
 # Tipid Android
 
-Tipid is an Android application for pantry management, grocery planning, price tracking, meal recommendations, and budget-conscious meal scheduling.
+Tipid (Filipino for thrifty) helps a household spend less on food. It tracks the pantry, plans meals
+on a calendar, builds the next grocery list from those plans, and compares the prices you recorded
+from receipts. Everything works offline on the device.
 
-The Android client is designed to work offline with Room and later synchronize with the Tipid GraphQL backend through Apollo Kotlin.
+- Package: `com.julesmeister.tipid`
+- Platforms: phones and tablets, including landscape tablet layouts
+- Currency: Philippine peso
 
-## Android Package
+## Screenshots
 
-```text
-com.julesmeister.tipid
-```
+| Calendar | Next grocery | Pantry |
+|---|---|---|
+| <img src="https://raw.githubusercontent.com/julesmeister/julesmeister.github.io/master/app/assets/tipid/calendar.jpg" alt="Calendar" width="320"> | <img src="https://raw.githubusercontent.com/julesmeister/julesmeister.github.io/master/app/assets/tipid/next_grocery.jpg" alt="Next grocery" width="320"> | <img src="https://raw.githubusercontent.com/julesmeister/julesmeister.github.io/master/app/assets/tipid/pantry_ingredients.jpg" alt="Pantry" width="320"> |
 
-## Technology Stack
+| Profile and household | Recipe | Store prices |
+|---|---|---|
+| <img src="https://raw.githubusercontent.com/julesmeister/julesmeister.github.io/master/app/assets/tipid/profile_and_household.jpg" alt="Profile and household" width="320"> | <img src="https://raw.githubusercontent.com/julesmeister/julesmeister.github.io/master/app/assets/tipid/recipe.jpg" alt="Recipe" width="320"> | <img src="https://raw.githubusercontent.com/julesmeister/julesmeister.github.io/master/app/assets/tipid/store_prices.jpg" alt="Store prices" width="320"> |
+
+## Features
+
+| Area | What it does |
+|---|---|
+| Pantry | Ingredients grouped by category with search, All / Expiring / Frozen filters, edit mode, and expiry tracking. A detail panel opens beside the list on tablets. |
+| Calendar | Day, Week and Month views with four meal slots per day. Swipe a planned meal to remove it, with undo. |
+| Next grocery | Pick meals from a photo gallery, set servings, and see what to buy after subtracting the pantry and your grocery list. Shows a trip estimate by store, and a List / Week toggle to plan the whole week. |
+| Grocery list | Items with quantity and estimated price. Edit or remove them in a bottom sheet. |
+| Meal ideas | Typed recipes stored in Room, with favorites, ratings, archive and delete. Missing ingredients can be swiped to mark as available, with an optional quantity and price. |
+| Ask AI and Paste | Copies a prompt built from your pantry and saved meals, then imports the JSON reply from any external AI. Nothing is saved until you confirm. Tipid does not call an AI service. |
+| Meal photos | Long-press a meal to open its photo gallery. Add several photos, paste an image from the clipboard, set a cover, caption and reorder. Stored on the device. |
+| Cook today | Today's scheduled meals by slot, with a cooking flow and ratings. |
+| Receipts and prices | Capture or import receipts, browse purchase history (swipe to remove non-food receipts or single items), and compare recorded prices by product and store. |
+| Profile | Cooking stats, weekly food budget, reminders, and a local household. |
+
+## Offline first
+
+The app does not need a network to be useful.
+
+| Data | Where it lives |
+|---|---|
+| Pantry, grocery, recipes, meal plans, receipts, prices, ratings, households | Room database (schemas exported to `app/schemas`) |
+| Meal photos | Compressed JPEG files in app-private storage, with one Room row per photo |
+| Preferences | Room and app settings |
+
+Meal plans, recipes and photos already carry household, author, revision and sync-state fields so
+synchronization can be added without reshaping the data.
+
+## Technology stack
 
 | Area | Technology |
 |---|---|
 | Language | Kotlin |
-| UI | Jetpack Compose and Material 3 |
-| Navigation | Navigation Compose |
+| UI | Jetpack Compose, Material 3, Navigation Compose |
 | Dependency injection | Hilt |
 | Local database | Room |
 | Code generation | KSP |
 | GraphQL client | Apollo Kotlin |
-| Asynchronous state | Kotlin Coroutines and Flow |
-| Architecture | Repository-based feature architecture |
-| Build configuration | Gradle Kotlin DSL |
-| Java toolchain | Java 17 |
+| Async state | Kotlin Coroutines and Flow |
+| Sign-in | Amazon Cognito (public client, Authorization Code with PKCE) |
+| Build | Gradle Kotlin DSL, Java 17 |
 
 ## Architecture
 
-```text
-Compose Screen
-      ↓
-ViewModel
-      ↓
-Repository Interface
-      ↓
-Repository Implementation
-      ↓
-┌───────────────┬──────────────────┐
-│ Room Database │ Apollo GraphQL   │
-│ Local storage │ Remote backend   │
-└───────────────┴──────────────────┘
-```
-
-Tipid separates Android UI, domain, local storage, and network concerns.
-
-```text
-com.julesmeister.tipid
-├── core
-│   └── navigation
-├── data
-│   ├── local
-│   │   ├── dao
-│   │   └── entity
-│   ├── mapper
-│   └── repository
-├── di
-├── domain
-│   ├── model
-│   └── repository
-├── feature
-│   ├── community
-│   ├── grocery
-│   ├── home
-│   ├── meals
-│   ├── pantry
-│   ├── planner
-│   └── profile
-└── graphql
-```
-
-## Code Generation
-
-Tipid uses several code-generation systems, each with a separate responsibility.
-
-### KSP
-
-KSP runs compile-time processors used by Room and Hilt.
-
-```text
-Room + KSP
-├── Generates database implementations
-└── Generates DAO implementations
-
-Hilt + KSP
-├── Generates dependency-injection components
-└── Generates ViewModel integration
-```
-
-Generated KSP files are build outputs and must not be edited manually.
-
-### Apollo Kotlin
-
-Apollo Kotlin will generate type-safe Kotlin models from the backend GraphQL schema and Android GraphQL operations.
-
-```text
-GraphQL schema
-      ↓
-GraphQL query or mutation
-      ↓
-Apollo Kotlin code generation
-      ↓
-Generated Kotlin operation models
-      ↓
-Repository
-```
-
-The GraphQL schema must be placed at:
-
-```text
-app/src/main/graphql/com/julesmeister/tipid/schema.graphqls
-```
-
-The Android app is currently waiting for the backend team to provide:
-
-```text
-schema.graphqls
-GraphQL endpoint URL
-Authentication requirements
-```
-
-The endpoint is:
-
-```text
-https://ti-21665fb7d85344e290d51f686dc5d06a.ecs.ap-southeast-1.on.aws/graphql
-```
-
-The `.invalid` domain is intentionally non-routable and prevents accidental calls to a real server.
-
-### Tipid Feature Generator
-
-Tipid includes a project-local generator for creating repeatable Android feature scaffolding.
-
-The generator is located in:
-
-```text
-build-logic/
-```
-
-It can generate:
-
-```text
-Domain model
-Repository interface
-Room entity
-Room DAO
-Room mapper
-Room repository
-UI state
-ViewModel
+~~~text
 Compose screen
-```
-
-## Running the Generator
-
-Run commands from the project root:
-
-```text
-C:\Users\<USER>\AndroidStudioProjects\Tipid
-```
-
-### Preview generation
-
-Use a dry run before generating a feature:
-
-```powershell
-.\gradlew.bat generateTipidFeature `
-    -PfeatureName=grocery `
-    -PfeatureType=local `
-    -PdryRun=true `
-    --no-configuration-cache
-```
-
-A dry run lists the files that would be created without changing the project.
-
-### Generate a local feature
-
-```powershell
-.\gradlew.bat generateTipidFeature `
-    -PfeatureName=grocery `
-    -PfeatureType=local `
-    --no-configuration-cache
-```
-
-### Supported feature types
-
-```text
-local
-graphql
-hybrid
-ui
-```
-
-#### Local
-
-Use for features backed primarily by Room:
-
-```powershell
-.\gradlew.bat generateTipidFeature `
-    -PfeatureName=pantry `
-    -PfeatureType=local `
-    --no-configuration-cache
-```
-
-#### GraphQL
-
-Use for remote-only features backed by Apollo Kotlin:
-
-```powershell
-.\gradlew.bat generateTipidFeature `
-    -PfeatureName=community `
-    -PfeatureType=graphql `
-    --no-configuration-cache
-```
-
-#### Hybrid
-
-Use for features that combine Room caching and GraphQL synchronization:
-
-```powershell
-.\gradlew.bat generateTipidFeature `
-    -PfeatureName=meal `
-    -PfeatureType=hybrid `
-    --no-configuration-cache
-```
-
-#### UI
-
-Use for UI-focused features that do not initially require persistence:
-
-```powershell
-.\gradlew.bat generateTipidFeature `
-    -PfeatureName=profile `
-    -PfeatureType=ui `
-    --no-configuration-cache
-```
-
-## Generator Safety
-
-The generator does not overwrite existing source files.
-
-When a file already exists, the result is:
-
-```text
-SKIPPED: path/to/File.kt
-```
-
-When running a dry run, the result is:
-
-```text
-CREATE: path/to/File.kt
-```
-
-When generation succeeds, the result is:
-
-```text
-CREATED: path/to/File.kt
-```
-
-Do not repeatedly run the generator expecting it to modify an existing feature. Existing source files should be edited normally after their initial generation.
-
-## Required Manual Wiring
-
-Generated local features currently require three manual wiring steps.
-
-### Register the Room entity and DAO
-
-Add the generated entity to:
-
-```text
-app/src/main/java/com/julesmeister/tipid/data/local/TipidDatabase.kt
-```
-
-Example:
-
-```kotlin
-@Database(
-    entities = [
-        PantryEntity::class,
-        GroceryEntity::class
-    ],
-    version = 1,
-    exportSchema = true
-)
-abstract class TipidDatabase : RoomDatabase() {
-
-    abstract fun pantryDao(): PantryDao
-
-    abstract fun groceryDao(): GroceryDao
-}
-```
-
-### Provide the DAO through Hilt
-
-Add the generated DAO provider to:
-
-```text
-app/src/main/java/com/julesmeister/tipid/di/DatabaseModule.kt
-```
-
-Example:
-
-```kotlin
-@Provides
-fun provideGroceryDao(
-    database: TipidDatabase
-): GroceryDao {
-    return database.groceryDao()
-}
-```
-
-### Bind the repository implementation
-
-Add the repository binding to:
-
-```text
-app/src/main/java/com/julesmeister/tipid/di/RepositoryModule.kt
-```
-
-Example:
-
-```kotlin
-@Binds
-@Singleton
-abstract fun bindGroceryRepository(
-    implementation: RoomGroceryRepository
-): GroceryRepository
-```
-
-Without this binding, Hilt reports an error similar to:
-
-```text
-[Dagger/MissingBinding]
-GroceryRepository cannot be provided without an @Provides-annotated method
-```
-
-Automatic database and dependency-injection registration is planned for a future generator version.
-
-## Gradle File Responsibilities
-
-Tipid contains three different Gradle build files. Their contents must not be mixed.
-
-### Root Android build
-
-```text
-Tipid/build.gradle.kts
-```
-
-Responsibilities:
-
-```text
-Android plugin declarations
-Generator JavaExec task
-Generator runtime classpath
-Shared root build configuration
-```
-
-This file can use the root `libs` version catalog.
-
-### Android app module
-
-```text
-Tipid/app/build.gradle.kts
-```
-
-Responsibilities:
-
-```text
-Android application configuration
-Compose
-Hilt
-KSP
-Room
-Apollo Kotlin
-Application dependencies
-BuildConfig fields
-```
-
-This is where Android, Compose, KSP, Hilt, Room, and Apollo plugins are applied.
-
-### Generator build
-
-```text
-Tipid/build-logic/build.gradle.kts
-```
-
-Responsibilities:
-
-```text
-Compile the standalone Tipid generator
-Create build-logic-1.0.0.jar
-Use the Java 17 toolchain
-```
-
-Its complete plugin configuration is intentionally minimal:
-
-```kotlin
-plugins {
-    kotlin("jvm") version "2.2.10"
-}
-```
-
-Do not paste Android app plugin aliases into `build-logic/build.gradle.kts`.
-
-The following declarations do not belong in `build-logic/build.gradle.kts`:
-
-```kotlin
-alias(libs.plugins.android.application)
-alias(libs.plugins.kotlin.compose)
-alias(libs.plugins.ksp)
-alias(libs.plugins.hilt)
-alias(libs.plugins.room)
-alias(libs.plugins.apollo)
-```
-
-The included generator build does not automatically share the Android project's `libs` version catalog.
-
-## Build Commands
-
-### Compile the standalone generator
-
-```powershell
-.\gradlew.bat -p build-logic clean jar --no-configuration-cache
-```
-
-The generated JAR should appear at:
-
-```text
-build-logic/build/libs/build-logic-1.0.0.jar
-```
-
-### Verify Gradle configuration
-
-```powershell
-.\gradlew.bat help --no-configuration-cache
-```
-
-### Verify the generator task
-
-```powershell
-.\gradlew.bat tasks --all |
-    Select-String "generateTipidFeature"
-```
-
-Expected output:
-
-```text
-generateTipidFeature - Generates Tipid Android feature scaffolding.
-```
-
-### Build the Android application
-
-```powershell
+     |
+ViewModel
+     |
+Repository interface (domain)
+     |
+Repository implementation (data)
+     |
+  Room database       Apollo GraphQL
+  (local, offline)    (planned sync)
+~~~
+
+Packages under `com.julesmeister.tipid` (abridged):
+
+~~~text
+core/navigation      destinations and nav host
+data/local           Room entities, DAOs and the database
+data/repository      Room repository implementations
+domain/model         domain models
+domain/repository    repository interfaces
+feature/grocery      Next grocery, grocery list, meal photos
+feature/home         Discover, Meal ideas, Cook today, Store prices
+feature/pantry       pantry list, add and edit ingredient
+feature/planner      Calendar and meal ratings
+feature/profile      profile, household, preferences
+feature/purchase     receipts and purchase history
+ui/components        shared Tipid components, including the form kit
+ui/theme, ui/icons   theme tokens and icons
+di                   Hilt modules
+graphql              Apollo operations
+~~~
+
+Screens use the shared Tipid components (sheets, form fields, chips, list rows, buttons) so a new
+screen should not introduce its own input styles or colors.
+
+## Build and test
+
+Run from the project root with Windows PowerShell:
+
+~~~powershell
+.\gradlew.bat :app:compileDebugKotlin --console=plain
+.\gradlew.bat :app:testDebugUnitTest --console=plain
 .\gradlew.bat assembleDebug --no-configuration-cache
-```
-
-### Stop Gradle daemons
-
-```powershell
 .\gradlew.bat --stop
-```
+~~~
 
-## Current Android Progress
+Verify the generator and Gradle configuration:
 
-Completed:
+~~~powershell
+.\gradlew.bat help --no-configuration-cache
+.\gradlew.bat tasks --all | Select-String "generateTipidFeature"
+.\gradlew.bat -p build-logic clean jar --no-configuration-cache
+~~~
 
-```text
-Project and Compose setup
-Navigation shell
-Home dashboard prototype
-Hilt configuration
-KSP configuration
-Room configuration
-Pantry database foundation
-Grocery feature generation
-Repository injection
-Apollo Kotlin dependency setup
-ApolloClient Hilt provider
-Custom feature generator
-```
+## Code generation
 
-In progress:
+- **KSP** runs the Room and Hilt processors. Generated files are build output; do not edit them.
+- **Apollo Kotlin** generates typed models from the backend schema and the Android operations.
+  The schema belongs at `app/src/main/graphql/com/julesmeister/tipid/schema.graphqls`.
+  The endpoint and authentication contract come from the backend team.
 
-```text
-Real Pantry domain model
-Pantry repository
-Pantry ViewModel
-Pantry list UI
-Add/edit pantry workflow
-Delete pantry workflow
-Pantry search and filters
-```
+## Feature generator
 
-Waiting for the backend team:
+`build-logic/` holds a project-local generator for repeatable feature scaffolding: domain model,
+repository interface, Room entity, DAO, mapper, repository, UI state, ViewModel and screen.
 
-```text
-GraphQL schema
-GraphQL endpoint
-Authentication contract
-Queries and mutations
-Subscription requirements
-Error response format
-```
+~~~powershell
+# preview without writing files
+.\gradlew.bat generateTipidFeature -PfeatureName=grocery -PfeatureType=local -PdryRun=true --no-configuration-cache
+# generate
+.\gradlew.bat generateTipidFeature -PfeatureName=grocery -PfeatureType=local --no-configuration-cache
+~~~
 
-## Planned Android Features
+Feature types: `local` (Room), `graphql` (Apollo), `hybrid` (Room cache plus GraphQL) and `ui`.
+The generator never overwrites an existing file; it prints `SKIPPED` for it.
 
-```text
-Pantry management
-Grocery shopping list
-Store and product price history
-Receipt JSON import
-Meal recommendations
-Budget-based meal planning
-Calendar meal scheduling
-Community ratings and recommendations
-Offline-first synchronization
-Phone and tablet layouts
-```
+After generating a local feature, wire it by hand:
 
-## Team Boundary
+1. Add the entity and DAO accessor to `data/local/TipidDatabase.kt`, and bump the database version.
+2. Provide the DAO in `di/DatabaseModule.kt`.
+3. Bind the repository in `di/RepositoryModule.kt`. Without it Hilt reports `Dagger/MissingBinding`.
 
-The Android application does not access DynamoDB or other backend databases directly.
+## Gradle files
 
-```text
-Android application
-        ↓
-Apollo Kotlin
-        ↓
-GraphQL API
-        ↓
-Backend services
-        ↓
-Backend database
-```
+| File | Responsibility |
+|---|---|
+| `build.gradle.kts` (root) | Plugin declarations, the generator task, shared configuration |
+| `app/build.gradle.kts` | Android app, Compose, Hilt, KSP, Room, Apollo, dependencies, BuildConfig |
+| `build-logic/build.gradle.kts` | Only the Kotlin JVM plugin; it builds the generator jar |
 
-This separation allows the backend team to change database implementation details without requiring the Android UI and domain layers to be rewritten.
+Do not put Android plugin aliases in `build-logic/build.gradle.kts`. It does not share the app version catalog.
+
+## Status
+
+Working on the device: pantry, calendar planning, Next grocery with pricing, meal ideas with AI
+import, meal photos, receipts and price comparison, ratings, swipe-to-remove with undo, and phone and
+landscape tablet layouts.
+
+Not yet:
+
+- Synchronization with the backend through Apollo Kotlin
+- Households shared between two accounts (today a household is saved on one device)
+- Cloud storage for meal photos
+- Community ratings and recommendations from other users
+
+## Backend boundary
+
+The Android app never talks to a database directly.
+
+~~~text
+Android app -> Apollo Kotlin -> GraphQL API -> backend services -> backend database
+~~~
+
+The backend lives in its own repository (Spring Boot with DynamoDB). Authoritative identity always
+comes from the Cognito token on the server, never from values sent by the app.
