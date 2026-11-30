@@ -17,6 +17,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.stateIn
 
 @HiltViewModel
@@ -89,6 +93,29 @@ class HomeViewModel @Inject constructor(
             }
             .catch { emit(CookTodayState.Unavailable) }
 
+    private val removedMealState = MutableStateFlow<MealPlan?>(null)
+    internal val removedMeal: StateFlow<MealPlan?> = removedMealState.asStateFlow()
+    
+    /** Removes a meal from today's schedule. The recipe, photos and ratings stay. */
+    internal fun removeTodayMeal(meal: MealPlan) {
+        viewModelScope.launch {
+            runCatching {
+                mealPlanRepository.delete(meal.id)
+                removedMealState.value = meal
+            }
+        }
+    }
+    
+    internal fun undoRemoveTodayMeal() {
+        val last = removedMealState.value ?: return
+        removedMealState.value = null
+        viewModelScope.launch { runCatching { mealPlanRepository.upsert(last) } }
+    }
+    
+    internal fun dismissRemovedTodayMeal() {
+        removedMealState.value = null
+    }
+    
     private data class PantryData(
         val pantryCount: Int,
         val expiringItems: List<PantryItem>

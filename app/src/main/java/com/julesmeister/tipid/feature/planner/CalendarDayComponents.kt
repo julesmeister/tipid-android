@@ -48,6 +48,22 @@ import com.julesmeister.tipid.ui.components.TipidEyebrow
 import com.julesmeister.tipid.ui.components.TipidMetadata
 import com.julesmeister.tipid.ui.components.TipidStatusDot
 import com.julesmeister.tipid.ui.icons.TipidIcons
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 
 /** A single day as an editorial timeline: breakfast, lunch, snack, dinner. */
@@ -58,6 +74,7 @@ internal fun CalendarDayAgenda(
     meals: List<CalendarPlannedMeal>,
     onAdd: (CalendarMealSlot) -> Unit,
     onOpen: (CalendarPlannedMeal) -> Unit,
+    onRemove: ((CalendarPlannedMeal) -> Unit)? = null,
     onCopy: (() -> Unit)? = null,
     onPaste: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -92,6 +109,7 @@ internal fun CalendarDayAgenda(
                     isLast = index == slots.lastIndex,
                     onAdd = { onAdd(slot) },
                     onOpen = onOpen,
+                    onRemove = onRemove,
                     modifier = Modifier.calendarEntrance(date, index)
                 )
             }
@@ -145,6 +163,7 @@ private fun CalendarTimelineSlot(
     isLast: Boolean,
     onAdd: () -> Unit,
     onOpen: (CalendarPlannedMeal) -> Unit,
+    onRemove: ((CalendarPlannedMeal) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val filled = meals.isNotEmpty()
@@ -185,7 +204,11 @@ private fun CalendarTimelineSlot(
         ) {
             TipidEyebrow(text = slot.label)
             meals.forEach { meal ->
-                CalendarMealCard(meal = meal, onClick = { onOpen(meal) })
+                key(meal.id) {
+                    CalendarSwipeMeal(meal = meal, onRemove = onRemove) {
+                        CalendarMealCard(meal = meal, onClick = { onOpen(meal) })
+                    }
+                }
             }
             CalendarAddSlotButton(
                 text = if (filled) "Add another" else slot.hint,
@@ -447,6 +470,131 @@ internal fun CalendarUseSoonCard(
                             color = MaterialTheme.colorScheme.onBackground
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CalendarSwipeMeal(
+    meal: CalendarPlannedMeal,
+    onRemove: ((CalendarPlannedMeal) -> Unit)?,
+    content: @Composable () -> Unit
+) {
+    if (onRemove == null) {
+        content()
+        return
+    }
+    val haptics = LocalHapticFeedback.current
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onRemove(meal)
+                true
+            } else {
+                false
+            }
+        }
+    )
+    val armed = state.targetValue == SwipeToDismissBoxValue.EndToStart
+    val active = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
+    LaunchedEffect(armed) { if (armed) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = { CalendarSwipeBackground(armed = armed, active = active) }
+    ) {
+        Box(modifier = Modifier.clip(MaterialTheme.shapes.large)) { content() }
+    }
+}
+
+@Composable
+private fun CalendarSwipeBackground(armed: Boolean, active: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val fill by animateColorAsState(
+        targetValue = if (armed) colors.error else if (active) colors.errorContainer else Color.Transparent,
+        animationSpec = tween(180), label = "calendarSwipeFill"
+    )
+    val ink = if (armed) colors.onError else colors.onErrorContainer
+    val iconScale by animateFloatAsState(
+        targetValue = if (armed) 1.12f else 0.86f, animationSpec = tween(180), label = "calendarSwipeIcon"
+    )
+    Box(
+        modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.large).background(fill)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.CenterEnd
+    ) {
+        if (active) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = if (armed) "Release to remove" else "Remove from calendar",
+                        style = MaterialTheme.typography.labelLarge, color = ink
+                    )
+                    Text(
+                        text = "Recipe and ratings stay",
+                        style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.75f)
+                    )
+                }
+                Box(
+                    modifier = Modifier.scale(iconScale).size(32.dp).clip(CircleShape).background(ink.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = "\u2715", style = MaterialTheme.typography.titleSmall, color = ink)
+                }
+            }
+        }
+    }
+}
+
+/** Dark undo bar shown after a planned meal is swiped away. */
+@Composable
+internal fun CalendarRemovedBar(
+    removed: CalendarPlannedMeal?,
+    onUndo: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var shown by remember { mutableStateOf<CalendarPlannedMeal?>(null) }
+    LaunchedEffect(removed) {
+        if (removed != null) {
+            shown = removed
+            delay(7_000L)
+            onDismiss()
+        }
+    }
+    AnimatedVisibility(
+        visible = removed != null,
+        modifier = modifier,
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(140))
+    ) {
+        val last = shown
+        if (last != null) {
+            val colors = MaterialTheme.colorScheme
+            Surface(
+                modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                color = colors.inverseSurface, contentColor = colors.inverseOnSurface, shadowElevation = 6.dp
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Removed " + last.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = last.slot.label + " \u00B7 " + CalendarLogic.dateLine(last.date),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inverseOnSurface.copy(alpha = 0.75f)
+                        )
+                    }
+                    TextButton(onClick = onUndo) { Text(text = "Undo", color = colors.inversePrimary) }
                 }
             }
         }

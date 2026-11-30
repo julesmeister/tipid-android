@@ -11,10 +11,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import com.julesmeister.tipid.data.local.household.HouseholdIdentity
 
 @Singleton
 class RoomRecipeRepository @Inject constructor(
-    private val dao: RecipeDao
+    private val dao: RecipeDao,
+    private val identity: HouseholdIdentity? = null
 ) : RecipeRepository {
 
     override fun observeAll(): Flow<List<PantryRecipe>> =
@@ -32,19 +34,41 @@ class RoomRecipeRepository @Inject constructor(
 
     override suspend fun upsertAll(recipes: List<PantryRecipe>, source: RecipeSource) {
         val now = System.currentTimeMillis()
+        val who = if (source == RecipeSource.CATALOG) null else identity?.current()
         for (recipe in recipes) {
             require(recipe.name.isNotBlank()) { "Recipe name cannot be blank." }
             require(recipe.servings > 0) { "Recipe servings must be greater than zero." }
             val created = dao.createdAt(recipe.id) ?: now
             val rows = recipe.toRows(source.name, created, now)
-            dao.replace(rows.recipe, rows.ingredients, rows.steps)
+            val row = if (source == RecipeSource.CATALOG) {
+                rows.recipe
+            } else {
+                val previous = dao.getById(recipe.id)?.recipe
+                rows.recipe.copy(
+                    householdId = who?.householdId ?: previous?.householdId,
+                    updatedByMemberId = who?.memberId ?: previous?.updatedByMemberId,
+                    revision = (previous?.revision ?: 0) + 1
+                )
+            }
+            dao.replace(row, rows.ingredients, rows.steps)
         }
     }
 
     override suspend fun archive(recipeId: String) {
-        dao.setArchived(recipeId, RecipeSource.USER.name, true, System.currentTimeMillis())
+        dao.setArchivedEditable(recipeId, true, System.currentTimeMillis())
     }
 
+    override fun observeArchived(): Flow<List<PantryRecipe>> =
+        dao.observeArchived().map { rows -> rows.map { it.toDomain() } }
+    
+    override suspend fun restore(recipeId: String) {
+        dao.setArchivedEditable(recipeId, false, System.currentTimeMillis())
+    }
+    
+    override suspend fun delete(recipeId: String) {
+        dao.deleteEditable(recipeId)
+    }
+    
     override suspend fun ensureSeeded(pending: List<PantryRecipe>) {
         val catalog = DevelopmentRecipeCatalog.recipes
         if (dao.countBySource(RecipeSource.CATALOG.name) < catalog.size) {

@@ -12,6 +12,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.Color
 import com.julesmeister.tipid.ui.components.TipidArtwork
 import java.time.YearMonth
@@ -74,6 +93,19 @@ internal fun PurchaseHistoryView(
     val purchases by viewModel.purchases.collectAsStateWithLifecycle()
     val selectedItems by viewModel.selectedItems.collectAsStateWithLifecycle()
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val removed by viewModel.removed.collectAsStateWithLifecycle()
+    val removedLine by viewModel.removedLine.collectAsStateWithLifecycle()
+    val removeItem: (PurchaseItemDetailRow) -> Unit = { viewModel.removeItem(it) }
+    val lineNotice: @Composable () -> Unit = {
+        RemovedLineBar(removed = removedLine, onUndo = viewModel::undoRemoveItem, onDismiss = viewModel::dismissRemovedItem)
+    }
+    val removeReceipt: (PurchaseSummaryRow) -> Unit = { purchase ->
+        if (selectedId == purchase.id) selectedId = null
+        viewModel.remove(purchase)
+    }
+    val notice: @Composable () -> Unit = {
+        RemovedReceiptBar(removed = removed, onUndo = viewModel::undoRemove, onDismiss = viewModel::dismissRemoved)
+    }
 
     val selectedPurchase =
         purchases.firstOrNull { purchase ->
@@ -108,7 +140,11 @@ internal fun PurchaseHistoryView(
             purchases = purchases,
             selected = selectedPurchase,
             items = selectedItems,
-            onSelect = { selectedId = it }
+            onSelect = { selectedId = it },
+            onRemove = removeReceipt,
+            removedNotice = notice,
+            onRemoveItem = removeItem,
+            itemNotice = lineNotice
         )
         return
     }
@@ -122,12 +158,17 @@ internal fun PurchaseHistoryView(
         if (purchase == null) {
             PurchaseHistoryList(
                 purchases = purchases,
+                onRemove = removeReceipt,
+                removedNotice = notice,
                 onOpen = { purchaseId ->
                     selectedId = purchaseId
                 }
             )
         } else {
             PurchaseDetail(
+                onRemove = { removeReceipt(purchase) },
+                onRemoveItem = removeItem,
+                itemNotice = lineNotice,
                 purchase = purchase,
                 items = selectedItems,
                 onBack = {
@@ -157,10 +198,15 @@ private val StoreMonogramPalette = listOf(
 @Composable
 private fun PurchaseHistoryList(
     purchases: List<PurchaseSummaryRow>,
-    onOpen: (String) -> Unit
+    onOpen: (String) -> Unit,
+    onRemove: ((PurchaseSummaryRow) -> Unit)? = null,
+    removedNotice: @Composable () -> Unit = {}
 ) {
     if (purchases.isEmpty()) {
-        PurchaseHistoryEmpty()
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            removedNotice()
+            PurchaseHistoryEmpty()
+        }
         return
     }
 
@@ -173,6 +219,14 @@ private fun PurchaseHistoryList(
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         PurchaseSpendHero(purchases = purchases)
+        removedNotice()
+        if (onRemove != null) {
+            Text(
+                text = "Swipe a receipt left to remove it. Open one to take off single items.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
         months.forEach { (month, monthPurchases) ->
             TipidListGroup(
@@ -181,11 +235,14 @@ private fun PurchaseHistoryList(
                 footer = monthTotalLabel(monthPurchases)
             ) {
                 monthPurchases.forEachIndexed { index, purchase ->
-                    PurchaseHistoryRow(
-                        purchase = purchase,
-                        showDivider = index < monthPurchases.lastIndex,
-                        onClick = { onOpen(purchase.id) }
-                    )
+                    key(purchase.id) {
+                        SwipeableReceiptRow(
+                            purchase = purchase,
+                            showDivider = index < monthPurchases.lastIndex,
+                            onClick = { onOpen(purchase.id) },
+                            onRemove = onRemove
+                        )
+                    }
                 }
             }
         }
@@ -565,7 +622,10 @@ private fun receiptCountLabel(
 private fun PurchaseDetail(
     purchase: PurchaseSummaryRow,
     items: List<PurchaseItemDetailRow>,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onRemove: (() -> Unit)? = null,
+    onRemoveItem: ((PurchaseItemDetailRow) -> Unit)? = null,
+    itemNotice: @Composable () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val purchaseDate =
@@ -622,15 +682,24 @@ private fun PurchaseDetail(
                 footer = linkedItemsFooter(items)
             ) {
                 items.forEachIndexed { index, item ->
-                    PurchaseItemListRow(
-                        item = item,
-                        currency = purchase.currency,
-                        showDivider = index < items.lastIndex
-                    )
+                    key(item.id) {
+                        SwipeableItemRow(item = item, onRemove = if (items.size > 1) onRemoveItem else null) {
+                            PurchaseItemListRow(item = item, currency = purchase.currency, showDivider = index < items.lastIndex)
+                        }
+                    }
                 }
             }
         }
 
+        itemNotice()
+        if (onRemoveItem != null && items.size > 1) {
+            Text(
+                text = "Swipe an item left to take it off this receipt.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (onRemove != null) RemoveReceiptButton(onRemove = onRemove)
         PurchaseSourceNote(
             source = purchase.source
         )
@@ -860,7 +929,11 @@ private fun PurchaseHistorySplit(
     purchases: List<PurchaseSummaryRow>,
     selected: PurchaseSummaryRow?,
     items: List<PurchaseItemDetailRow>,
-    onSelect: (String?) -> Unit
+    onSelect: (String?) -> Unit,
+    onRemoveItem: ((PurchaseItemDetailRow) -> Unit)? = null,
+    itemNotice: @Composable () -> Unit = {},
+    onRemove: ((PurchaseSummaryRow) -> Unit)? = null,
+    removedNotice: @Composable () -> Unit = {}
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -868,7 +941,7 @@ private fun PurchaseHistorySplit(
         verticalAlignment = Alignment.Top
     ) {
         Box(modifier = Modifier.weight(1f)) {
-            PurchaseHistoryList(purchases = purchases, onOpen = { onSelect(it) })
+            PurchaseHistoryList(purchases = purchases, onOpen = { onSelect(it) }, onRemove = onRemove, removedNotice = removedNotice)
         }
         AnimatedVisibility(
             visible = selected != null,
@@ -877,7 +950,229 @@ private fun PurchaseHistorySplit(
         ) {
             Box(modifier = Modifier.width(tipidSidePanelWidth())) {
                 if (selected != null) {
-                    PurchaseDetail(purchase = selected, items = items, onBack = { onSelect(null) })
+                    PurchaseDetail(purchase = selected, items = items, onBack = { onSelect(null) }, onRemove = { onRemove?.invoke(selected) },
+                        onRemoveItem = onRemoveItem, itemNotice = itemNotice)
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun SwipeableReceiptRow(
+    purchase: PurchaseSummaryRow,
+    showDivider: Boolean,
+    onClick: () -> Unit,
+    onRemove: ((PurchaseSummaryRow) -> Unit)?
+) {
+    if (onRemove == null) {
+        PurchaseHistoryRow(purchase = purchase, showDivider = showDivider, onClick = onClick)
+        return
+    }
+    SwipeRemovePill(title = "Remove receipt", sub = "Pantry items stay", onRemove = { onRemove(purchase) }) {
+        PurchaseHistoryRow(purchase = purchase, showDivider = showDivider, onClick = onClick)
+    }
+}
+
+@Composable
+private fun SwipeableItemRow(
+    item: PurchaseItemDetailRow,
+    onRemove: ((PurchaseItemDetailRow) -> Unit)?,
+    content: @Composable () -> Unit
+) {
+    if (onRemove == null) {
+        content()
+        return
+    }
+    val sub = if (item.pantryItemId != null) "Pantry item stays" else "Not food? Take it off"
+    SwipeRemovePill(title = "Take off receipt", sub = sub, onRemove = { onRemove(item) }, content = content)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeRemovePill(title: String, sub: String, onRemove: () -> Unit, content: @Composable () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onRemove()
+                true
+            } else {
+                false
+            }
+        }
+    )
+    val armed = state.targetValue == SwipeToDismissBoxValue.EndToStart
+    val active = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
+    LaunchedEffect(armed) { if (armed) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    val corner by animateDpAsState(if (active) 18.dp else 0.dp, tween(160), label = "pillSwipeCorner")
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = { PillSwipeBackground(armed = armed, active = active, title = title, sub = sub) }
+    ) {
+        Box(modifier = Modifier.clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.surface)) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun PillSwipeBackground(armed: Boolean, active: Boolean, title: String, sub: String) {
+    val colors = MaterialTheme.colorScheme
+    val fill by animateColorAsState(
+        targetValue = if (armed) colors.error else if (active) colors.errorContainer else Color.Transparent,
+        animationSpec = tween(180), label = "pillSwipeFill"
+    )
+    val ink = if (armed) colors.onError else colors.onErrorContainer
+    val iconScale by animateFloatAsState(
+        targetValue = if (armed) 1.12f else 0.86f, animationSpec = tween(180), label = "pillSwipeIcon"
+    )
+    Box(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(18.dp)).background(fill).padding(horizontal = 16.dp),
+        contentAlignment = Alignment.CenterEnd
+    ) {
+        if (active) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(text = if (armed) "Release to remove" else title, style = MaterialTheme.typography.labelLarge, color = ink)
+                    Text(text = sub, style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.75f))
+                }
+                Box(
+                    modifier = Modifier.scale(iconScale).size(32.dp).clip(CircleShape).background(ink.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = "\u2715", style = MaterialTheme.typography.titleSmall, color = ink)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemovedReceiptBar(removed: RemovedPurchase?, onUndo: () -> Unit, onDismiss: () -> Unit) {
+    var shown by remember { mutableStateOf<RemovedPurchase?>(null) }
+    LaunchedEffect(removed) {
+        if (removed != null) {
+            shown = removed
+            delay(7_000L)
+            onDismiss()
+        }
+    }
+    AnimatedVisibility(
+        visible = removed != null,
+        enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+        exit = fadeOut(tween(140)) + shrinkVertically(tween(200))
+    ) {
+        val last = shown
+        if (last != null) {
+            val colors = MaterialTheme.colorScheme
+            val store = last.summary.storeName?.takeIf { it.isNotBlank() } ?: "Receipt purchase"
+            val total = last.summary.declaredTotal?.let { formatMoney(last.summary.currency, it) }
+            val prices = last.observations.size
+            Surface(
+                modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                color = colors.inverseSurface, contentColor = colors.inverseOnSurface
+            ) {
+                Row(modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(text = "Removed " + store, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            text = listOfNotNull(total, itemCountLabel(last.summary.itemCount),
+                                if (prices == 1) "1 price record" else prices.toString() + " price records").joinToString(" \u00B7 ") +
+                                ". Pantry items kept.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inverseOnSurface.copy(alpha = 0.75f)
+                        )
+                    }
+                    TextButton(onClick = onUndo) { Text(text = "Undo", color = colors.inversePrimary) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoveReceiptButton(onRemove: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    LaunchedEffect(confirm) {
+        if (confirm) {
+            delay(4_000L)
+            confirm = false
+        }
+    }
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
+            .clickable(role = Role.Button) { if (confirm) onRemove() else confirm = true },
+        shape = MaterialTheme.shapes.large,
+        color = if (confirm) colors.errorContainer else colors.surface,
+        border = BorderStroke(1.dp, if (confirm) colors.error else colors.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = if (confirm) "Tap again to remove" else "Remove this receipt",
+                style = MaterialTheme.typography.titleSmall,
+                color = if (confirm) colors.onErrorContainer else colors.error
+            )
+            Text(
+                text = "For non-food purchases. Pantry items stay; this receipt" + "\u2019" + "s recorded prices are removed.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun RemovedLineBar(removed: RemovedPurchaseLine?, onUndo: () -> Unit, onDismiss: () -> Unit) {
+    var shown by remember { mutableStateOf<RemovedPurchaseLine?>(null) }
+    LaunchedEffect(removed) {
+        if (removed != null) {
+            shown = removed
+            delay(7_000L)
+            onDismiss()
+        }
+    }
+    AnimatedVisibility(
+        visible = removed != null,
+        enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+        exit = fadeOut(tween(140)) + shrinkVertically(tween(200))
+    ) {
+        val last = shown
+        if (last != null) {
+            val colors = MaterialTheme.colorScheme
+            val price = last.item.linePrice?.let { formatMoney(currency = last.currency, value = it) }
+            val detail = listOfNotNull(
+                price,
+                if (price != null && last.previousTotal != null) "total updated" else null,
+                if (last.item.pantryItemId != null) "Pantry item kept" else null
+            ).joinToString(" \u00B7 ")
+            Surface(
+                modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                color = colors.inverseSurface, contentColor = colors.inverseOnSurface
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(text = "Took off " + last.item.name, style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (detail.isNotEmpty()) {
+                            Text(text = detail, style = MaterialTheme.typography.bodySmall,
+                                color = colors.inverseOnSurface.copy(alpha = 0.75f))
+                        }
+                    }
+                    TextButton(onClick = onUndo) { Text(text = "Undo", color = colors.inversePrimary) }
                 }
             }
         }

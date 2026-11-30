@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -108,7 +109,6 @@ private fun PanelChrome(onClose: () -> Unit, content: @Composable ColumnScope.()
                 .weight(1f)
                 .fillMaxHeight()
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(bottom = 96.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -137,6 +137,7 @@ fun TipidSheetOrPanel(
     asPanel: Boolean,
     onDismiss: () -> Unit,
     skipPartiallyExpanded: Boolean = true,
+    sheetMaxWidth: Dp = BottomSheetDefaults.SheetMaxWidth,
     content: @Composable ColumnScope.() -> Unit
 ) {
     if (asPanel) {
@@ -144,6 +145,7 @@ fun TipidSheetOrPanel(
     } else {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
+            sheetMaxWidth = sheetMaxWidth,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded),
             containerColor = MaterialTheme.colorScheme.background,
             tonalElevation = 0.dp,

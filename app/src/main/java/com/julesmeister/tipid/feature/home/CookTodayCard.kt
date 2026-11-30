@@ -54,6 +54,26 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextOverflow
 
 internal sealed interface CookTodayState {
     data object Loading : CookTodayState
@@ -85,6 +105,7 @@ internal fun CookTodayView(viewModel: HomeViewModel) {
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 CookTodayHero(dateLabel = dateLabel)
+                CookTodayRemovedBar(viewModel = viewModel)
 
                 when (val result = state) {
                     CookTodayState.Loading -> TipidListEmpty(
@@ -104,7 +125,7 @@ internal fun CookTodayView(viewModel: HomeViewModel) {
                                 message = "Plan a meal for today in Calendar and it will appear here."
                             )
                         } else {
-                            CookTodayMenu(result.meals)
+                            CookTodayMenu(result.meals, onRemove = viewModel::removeTodayMeal)
                         }
                     }
                 }
@@ -171,7 +192,7 @@ private fun CookTodayHero(dateLabel: String) {
 }
 
 @Composable
-private fun CookTodayMenu(meals: List<MealPlan>) {
+private fun CookTodayMenu(meals: List<MealPlan>, onRemove: (MealPlan) -> Unit) {
     val grouped = remember(meals) { meals.groupBy { it.slot } }
     val slots = MealSlot.entries.filter { it in grouped }
     var preferredSlot by rememberSaveable { mutableStateOf<MealSlot?>(null) }
@@ -261,7 +282,8 @@ if (paneColumns > 1) {
                             reactions = reactions,
                             savedRecipeIds = savedRecipeIds,
                             onLongPress = { quickMeal = it },
-                            onOpenRecipe = { openRecipeId = it }
+                            onOpenRecipe = { openRecipeId = it },
+                            onRemove = onRemove
                         )
                     }
                 }
@@ -276,7 +298,8 @@ if (paneColumns > 1) {
             reactions = reactions,
             savedRecipeIds = savedRecipeIds,
             onLongPress = { quickMeal = it },
-            onOpenRecipe = { openRecipeId = it }
+            onOpenRecipe = { openRecipeId = it },
+            onRemove = onRemove
         )
     }
 }
@@ -344,12 +367,14 @@ private fun CookTodaySlotGroup(
     rows: List<MealPlan>,
     reactions: Map<String, MealReactionEntity>,
     savedRecipeIds: Set<String>,
+    onRemove: (MealPlan) -> Unit,
     onLongPress: (MealPlan) -> Unit,
     onOpenRecipe: (String) -> Unit
 ) {
     TipidListGroup(title = slot.cookTodayLabel(), count = rows.size) {
         rows.forEachIndexed { index, meal ->
             key(meal.id) {
+            CookTodaySwipeRow(meal = meal, onRemove = onRemove) {
                 CookTodayMealRow(
                     meal = meal,
                     showDivider = index < rows.lastIndex,
@@ -361,6 +386,123 @@ private fun CookTodaySlotGroup(
                     onLongPress = { onLongPress(meal) },
                     onOpenRecipe = onOpenRecipe
                 )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CookTodaySwipeRow(meal: MealPlan, onRemove: (MealPlan) -> Unit, content: @Composable () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onRemove(meal)
+                true
+            } else {
+                false
+            }
+        }
+    )
+    val armed = state.targetValue == SwipeToDismissBoxValue.EndToStart
+    val active = state.dismissDirection == SwipeToDismissBoxValue.EndToStart
+    LaunchedEffect(armed) { if (armed) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    val corner by animateDpAsState(if (active) 18.dp else 0.dp, tween(160), label = "cookTodaySwipeCorner")
+    SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = { CookTodaySwipeBackground(armed = armed, active = active) }
+    ) {
+        Box(modifier = Modifier.clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.surface)) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun CookTodaySwipeBackground(armed: Boolean, active: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val fill by animateColorAsState(
+        targetValue = if (armed) colors.error else if (active) colors.errorContainer else Color.Transparent,
+        animationSpec = tween(180), label = "cookTodaySwipeFill"
+    )
+    val ink = if (armed) colors.onError else colors.onErrorContainer
+    val iconScale by animateFloatAsState(
+        targetValue = if (armed) 1.12f else 0.86f, animationSpec = tween(180), label = "cookTodaySwipeIcon"
+    )
+    Box(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(18.dp)).background(fill).padding(horizontal = 16.dp),
+        contentAlignment = Alignment.CenterEnd
+    ) {
+        if (active) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = if (armed) "Release to remove" else "Remove from today",
+                        style = MaterialTheme.typography.labelLarge, color = ink
+                    )
+                    Text(
+                        text = "Recipe and ratings stay",
+                        style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.75f)
+                    )
+                }
+                Box(
+                    modifier = Modifier.scale(iconScale).size(32.dp).clip(CircleShape).background(ink.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = "\u2715", style = MaterialTheme.typography.titleSmall, color = ink)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CookTodayRemovedBar(viewModel: HomeViewModel) {
+    val removed by viewModel.removedMeal.collectAsStateWithLifecycle()
+    var shown by remember { mutableStateOf<MealPlan?>(null) }
+    LaunchedEffect(removed) {
+        if (removed != null) {
+            shown = removed
+            delay(7_000L)
+            viewModel.dismissRemovedTodayMeal()
+        }
+    }
+    AnimatedVisibility(
+        visible = removed != null,
+        enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+        exit = fadeOut(tween(140)) + shrinkVertically(tween(200))
+    ) {
+        val last = shown
+        if (last != null) {
+            val colors = MaterialTheme.colorScheme
+            Surface(
+                modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                color = colors.inverseSurface, contentColor = colors.inverseOnSurface
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Removed " + last.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = last.slot.cookTodayLabel() + " \u00B7 today. Recipe and ratings kept.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inverseOnSurface.copy(alpha = 0.75f)
+                        )
+                    }
+                    TextButton(onClick = viewModel::undoRemoveTodayMeal) {
+                        Text(text = "Undo", color = colors.inversePrimary)
+                    }
+                }
             }
         }
     }

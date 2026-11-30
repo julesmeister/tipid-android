@@ -9,11 +9,14 @@ import com.julesmeister.tipid.domain.repository.MealPlanRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import com.julesmeister.tipid.data.local.household.HouseholdIdentity
 
 @Singleton
 class RoomMealPlanRepository @Inject constructor(
-    private val dao: MealPlanDao
+    private val dao: MealPlanDao,
+    private val identity: HouseholdIdentity? = null
 ) : MealPlanRepository {
 
     override fun observeRange(
@@ -43,7 +46,16 @@ class RoomMealPlanRepository @Inject constructor(
             "Meal-plan servings must be greater than zero."
         }
 
-        dao.upsert(mealPlan.toEntity())
+        val who = identity?.current()
+        val previous = dao.observeById(mealPlan.id).first()
+        dao.upsert(
+            mealPlan.toEntity().copy(
+                householdId = who?.householdId ?: previous?.householdId,
+                updatedByMemberId = who?.memberId ?: previous?.updatedByMemberId,
+                revision = (previous?.revision ?: 0) + 1,
+                syncState = null
+            )
+        )
     }
 
     override suspend fun delete(

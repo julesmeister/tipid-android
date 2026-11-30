@@ -3,6 +3,9 @@ package com.julesmeister.tipid.feature.grocery
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import com.julesmeister.tipid.data.local.photo.MealPhotoCover
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +41,9 @@ internal fun NextGroceryMealGallery(
     recipes: List<PantryRecipe>,
     selected: Map<String, Int>,
     onToggle: (String, Int) -> Unit,
-    onServings: (String, Int) -> Unit
+    onServings: (String, Int) -> Unit,
+    covers: Map<String, MealPhotoCover> = emptyMap(),
+    onOpenPhotos: (String) -> Unit = {}
 ) {
     if (recipes.isEmpty()) return
     val chosen = selected.size
@@ -47,7 +52,7 @@ internal fun NextGroceryMealGallery(
             TipidEyebrow(text = "Choose meals")
             Text(
                 text = if (chosen == 0) {
-                    "Tap meals to plan this trip"
+                    "Tap to plan \u00B7 long-press for photos"
                 } else {
                     chosen.toString() + (if (chosen == 1) " meal" else " meals") + " selected"
                 },
@@ -57,18 +62,21 @@ internal fun NextGroceryMealGallery(
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(items = recipes, key = { it.id }) { recipe ->
-                MealCard(recipe, selected[recipe.id], onToggle, onServings)
+                MealCard(recipe, selected[recipe.id], onToggle, onServings, covers[recipe.id], onOpenPhotos)
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MealCard(
     recipe: PantryRecipe,
     servings: Int?,
     onToggle: (String, Int) -> Unit,
-    onServings: (String, Int) -> Unit
+    onServings: (String, Int) -> Unit,
+    cover: MealPhotoCover? = null,
+    onOpenPhotos: (String) -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val active = servings != null
@@ -76,7 +84,11 @@ private fun MealCard(
         modifier = Modifier
             .width(176.dp)
             .clip(MaterialTheme.shapes.large)
-            .clickable(role = Role.Checkbox, onClick = { onToggle(recipe.id, recipe.servings) }),
+            .combinedClickable(
+                role = Role.Checkbox,
+                onClick = { onToggle(recipe.id, recipe.servings) },
+                onLongClick = { onOpenPhotos(recipe.id) }
+            ),
         shape = MaterialTheme.shapes.large,
         color = if (active) colors.primaryContainer else colors.surface,
         border = BorderStroke(
@@ -86,7 +98,27 @@ private fun MealCard(
     ) {
         Column {
             Box(modifier = Modifier.fillMaxWidth().aspectRatio(1.4f)) {
-                TipidArtwork(modifier = Modifier.fillMaxSize(), seed = recipe.artworkSeed)
+                if (cover != null) {
+                    MealPhotoImage(
+                        file = cover.file,
+                        version = cover.version,
+                        modifier = Modifier.fillMaxSize(),
+                        description = recipe.name
+                    )
+                    Text(
+                        text = cover.count.toString() + (if (cover.count == 1) " photo" else " photos"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(8.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                } else {
+                    TipidArtwork(modifier = Modifier.fillMaxSize(), seed = recipe.artworkSeed)
+                }
                 Surface(
                     modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
                     shape = CircleShape,

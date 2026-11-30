@@ -53,6 +53,9 @@ private fun NextGroceryContent(
     val weekPlans by viewModel.weekPlans.collectAsStateWithLifecycle()
     val weekStart by viewModel.weekStartState.collectAsStateWithLifecycle()
     val dayCosts by viewModel.weekDayCosts.collectAsStateWithLifecycle()
+    val photoModel: MealPhotosViewModel = hiltViewModel()
+    val covers by photoModel.covers.collectAsStateWithLifecycle()
+    var photoRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
     var showWeek by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<GroceryItem?>(null) }
     val today = remember { LocalDate.now() }
@@ -73,6 +76,11 @@ private fun NextGroceryContent(
                 editing = null
             }
         )
+    }
+    val photoTarget = photoRecipeId?.let { id -> gallery.first.firstOrNull { it.id == id } }
+    if (photoTarget != null) {
+        MealPhotosPage(recipe = photoTarget, viewModel = photoModel, onBack = { photoRecipeId = null })
+        return
     }
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -102,7 +110,9 @@ private fun NextGroceryContent(
             recipes = gallery.first,
             selected = gallery.second,
             onToggle = viewModel::toggleRecipe,
-            onServings = viewModel::changeRecipeServings
+            onServings = viewModel::changeRecipeServings,
+            covers = covers,
+            onOpenPhotos = { photoRecipeId = it }
         )
         state.message?.let { NextGroceryNotice(message = it, onDismiss = viewModel::clearMessage) }
         if (showWeek) {

@@ -30,5 +30,7 @@ data class HouseholdMemberEntity(
     val householdId: String,
     val displayName: String,
     val isOwner: Boolean,
-    val createdAtEpochMillis: Long
+    val createdAtEpochMillis: Long,
+    /** Cognito subject, set by the backend after an invite is accepted. Never trusted locally. */
+    val accountSubject: String? = null
 )

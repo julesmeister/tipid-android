@@ -23,5 +23,14 @@ data class MealPlanEntity(
     val updatedAtEpochMilli: Long,
     val recipeId: String? = null,
     val pantryCoverageAtPlanning: Int? = null,
-    val missingIngredientCountAtPlanning: Int? = null
+    val missingIngredientCountAtPlanning: Int? = null,
+    /** Household that owns this row. Null until a household exists on this device. */
+    val householdId: String? = null,
+    /** Household member who last changed this row. Local attribution only. */
+    val updatedByMemberId: String? = null,
+    /** Bumped on every local change, for conflict resolution once sync exists. */
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    val revision: Int = 0,
+    /** Null until the backend confirms this row. */
+    val syncState: String? = null
 )

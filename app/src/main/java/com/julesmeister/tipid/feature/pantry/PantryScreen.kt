@@ -66,6 +66,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -1067,10 +1069,27 @@ private fun CategoryCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(pantryCategoryColor(group.title))
-                )
+                        .size(22.dp)
+                        .drawBehind {
+                            if (!isEditMode && group.items.isNotEmpty()) {
+                                val x = size.width / 2f
+                                drawLine(
+                                    color = pantryCategoryColor(group.title).copy(alpha = 0.45f),
+                                    start = Offset(x, size.height / 2f),
+                                    end = Offset(x, size.height + 12.dp.toPx()),
+                                    strokeWidth = 1.5.dp.toPx()
+                                )
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(pantryCategoryColor(group.title))
+                    )
+                }
 
                 TipidEyebrow(
                     text = group.title,
@@ -1102,6 +1121,8 @@ private fun CategoryCard(
                     item = pantryItem,
                     today = today,
                     showDivider = index < group.items.lastIndex,
+                    isLastInTree = index == group.items.lastIndex,
+                    treeColor = pantryCategoryColor(group.title).copy(alpha = 0.45f),
                     isEditMode = isEditMode,
                     selected = isEditMode && selected,
                     onClick = {
@@ -1134,7 +1155,9 @@ private fun PantryCompactRow(
     isEditMode: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    isLastInTree: Boolean = true,
+    treeColor: Color = Color.Unspecified
 ) {
     val colors = MaterialTheme.colorScheme
     val urgency = DiscoverLogic.urgency(today, item.expiryDate)
@@ -1152,7 +1175,16 @@ private fun PantryCompactRow(
         label = "pantryRowBackground"
     )
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier.fillMaxWidth().drawBehind {
+            if (!isEditMode && treeColor != Color.Unspecified) {
+                val x = 15.dp.toPx()
+                val rowBottom = size.height - (if (showDivider) 1.dp.toPx() else 0f)
+                val end = if (isLastInTree) rowBottom / 2f else size.height
+                drawLine(treeColor, Offset(x, 0f), Offset(x, end), 1.5.dp.toPx())
+            }
+        }
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1229,6 +1261,7 @@ private fun PantryCompactRow(
 
         if (showDivider) {
             HorizontalDivider(
+                modifier = Modifier.padding(start = 30.dp),
                 thickness = 1.dp,
                 color = colors.outlineVariant
             )
@@ -1296,7 +1329,7 @@ private fun ItemDetailSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
+                .padding(bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(

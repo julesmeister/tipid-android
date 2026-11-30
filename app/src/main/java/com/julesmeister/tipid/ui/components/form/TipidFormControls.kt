@@ -1,5 +1,15 @@
 package com.julesmeister.tipid.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -76,13 +86,15 @@ fun TipidFormField(
     onValueChange: (String) -> Unit,
     label: String,
     placeholder: String = "",
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    modifier: Modifier = Modifier
 ) {
     PantrySoftField(
         value = value,
         onValueChange = onValueChange,
         label = label,
         placeholder = placeholder,
+        modifier = modifier,
         keyboardOptions = keyboardOptions
     )
 }
@@ -190,5 +202,57 @@ fun TipidFormValueRow(
                 color = if (enabled) colors.onSurface else colors.onSurfaceVariant
             )
         }
+    }
+}
+
+/** Multi-line soft field, same look as TipidFormField. */
+@Composable
+fun TipidFormTextArea(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    minLines: Int = 3,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default
+) {
+    var focused by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.medium
+    val container by animateColorAsState(
+        targetValue = if (focused) colors.surface else colors.surfaceContainer,
+        label = "tipidTextAreaContainer"
+    )
+    val outline by animateColorAsState(
+        targetValue = if (focused) colors.onBackground.copy(alpha = 0.16f) else Color.Transparent,
+        label = "tipidTextAreaOutline"
+    )
+    Column(
+        modifier = modifier.fillMaxWidth().clip(shape).background(container)
+            .border(1.dp, outline, shape).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        TipidEyebrow(text = label)
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onSurface),
+            cursorBrush = SolidColor(colors.onBackground),
+            keyboardOptions = keyboardOptions,
+            minLines = minLines,
+            decorationBox = { inner ->
+                Box {
+                    if (value.isEmpty() && placeholder.isNotEmpty()) {
+                        Text(
+                            text = placeholder,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.onSurfaceVariant.copy(alpha = 0.5f)
+                        )
+                    }
+                    inner()
+                }
+            }
+        )
     }
 }

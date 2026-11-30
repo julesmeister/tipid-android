@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.julesmeister.tipid.domain.model.PantryItem
@@ -55,6 +56,7 @@ private class CalendarScreenActions(
     val onOpenMeal: (CalendarPlannedMeal) -> Unit,
     val onOpenDay: (LocalDate) -> Unit,
     val onPlan: (PantryItem) -> Unit,
+    val onRemove: (CalendarPlannedMeal) -> Unit,
     val onCopy: (CalendarAiScope) -> Unit,
     val onPaste: (CalendarAiScope) -> Unit
 )
@@ -87,6 +89,7 @@ fun PlannerScreen(
         historyViewModel.uiState
             .collectAsStateWithLifecycle()
     val ratingModel: MealRatingViewModel = hiltViewModel()
+    val removedMeal by viewModel.removedMeal.collectAsStateWithLifecycle()
     var direction by remember { mutableIntStateOf(1) }
       var recipeViewId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -140,6 +143,7 @@ fun PlannerScreen(
             } ?: CalendarMealSlot.DINNER
             viewModel.openNewMeal(state.selectedDate, slot, item.name)
         },
+        onRemove = viewModel::removeMealSwipe,
         onCopy = copyPlan,
         onPaste = pastePlan
     )
@@ -150,6 +154,12 @@ fun PlannerScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
         ) {
+            CalendarRemovedBar(
+                removed = removedMeal,
+                onUndo = viewModel::undoRemoveMeal,
+                onDismiss = viewModel::dismissRemovedMeal,
+                modifier = Modifier.align(Alignment.BottomCenter).zIndex(1f).padding(16.dp).widthIn(max = 560.dp)
+            )
             val viewId = recipeViewId
               if (viewId != null) {
                   CalendarRecipeView(recipeId = viewId, onClose = { recipeViewId = null })
@@ -321,7 +331,7 @@ private fun PhoneCalendar(
                                 today = state.today,
                                 meals = meals,
                                 onAdd = actions.onAdd,
-                                onOpen = actions.onOpenMeal, onCopy = { actions.onCopy(CalendarAiScope.DAY) }, onPaste = { actions.onPaste(CalendarAiScope.DAY) }
+                                onOpen = actions.onOpenMeal, onCopy = { actions.onCopy(CalendarAiScope.DAY) }, onPaste = { actions.onPaste(CalendarAiScope.DAY) }, onRemove = actions.onRemove
                             )
                         }
 
@@ -357,7 +367,7 @@ private fun PhoneCalendar(
                                 today = state.today,
                                 meals = meals,
                                 onAdd = actions.onAdd,
-                                onOpen = actions.onOpenMeal, onCopy = { actions.onCopy(CalendarAiScope.DAY) }, onPaste = { actions.onPaste(CalendarAiScope.DAY) }
+                                onOpen = actions.onOpenMeal, onCopy = { actions.onCopy(CalendarAiScope.DAY) }, onPaste = { actions.onPaste(CalendarAiScope.DAY) }, onRemove = actions.onRemove
                             )
                         }
                     }
@@ -491,7 +501,7 @@ private fun TabletCalendar(
                             today = state.today,
                             meals = meals,
                             onAdd = actions.onAdd,
-                            onOpen = actions.onOpenMeal, onCopy = { actions.onCopy(CalendarAiScope.DAY) }, onPaste = { actions.onPaste(CalendarAiScope.DAY) }
+                            onOpen = actions.onOpenMeal, onCopy = { actions.onCopy(CalendarAiScope.DAY) }, onPaste = { actions.onPaste(CalendarAiScope.DAY) }, onRemove = actions.onRemove
                         )
                     }
                 }

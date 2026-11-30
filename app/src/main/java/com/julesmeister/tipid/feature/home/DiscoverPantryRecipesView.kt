@@ -1,4 +1,12 @@
 package com.julesmeister.tipid.feature.home
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import com.julesmeister.tipid.data.local.photo.MealPhotoCover
+import com.julesmeister.tipid.feature.grocery.MealPhotoImage
+import com.julesmeister.tipid.feature.grocery.MealPhotosPage
+import com.julesmeister.tipid.feature.grocery.MealPhotosViewModel
 import com.julesmeister.tipid.ui.icons.TipidIcons
 import androidx.compose.material3.Icon
 import com.julesmeister.tipid.feature.planner.CookMealSheet
@@ -199,10 +207,7 @@ internal fun DiscoverPantryRecipesView(
             onDashboard = onDashboard
         )
 
-        if (initialRecipeId == null) TypedCatalogNotice(
-            priceObservationCount =
-                uiState.priceObservationCount
-        )
+        if (initialRecipeId == null) MealIdeasActions()
 
         AnimatedContent(
             targetState = selected,
@@ -587,6 +592,14 @@ private fun RecipeDetail(
     onDismissMealPlanMessage: () -> Unit,
     onBack: () -> Unit
 ) {
+    val photoModel: MealPhotosViewModel = hiltViewModel()
+    val covers by photoModel.covers.collectAsStateWithLifecycle()
+    var photosOpen by rememberSaveable(match.recipe.id) { mutableStateOf(false) }
+    var coverExpanded by rememberSaveable(match.recipe.id) { mutableStateOf(false) }
+    if (photosOpen) {
+        MealPhotosPage(recipe = match.recipe, viewModel = photoModel, onBack = { photosOpen = false })
+        return
+    }
     val colors = MaterialTheme.colorScheme
 
     Column(
@@ -624,12 +637,7 @@ private fun RecipeDetail(
         }
 
           val leftPane: @Composable () -> Unit = {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            color = colors.inverseSurface,
-            contentColor = colors.inverseOnSurface
-        ) {
+        RecipeCoverCard(recipe = match.recipe, cover = covers[match.recipe.id], expanded = coverExpanded, onToggle = { coverExpanded = !coverExpanded }, onOpenPhotos = { photosOpen = true }) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement =
@@ -678,53 +686,9 @@ private fun RecipeDetail(
             available = true
         )
 
-        IngredientSection(
-            title = "Missing",
-            rows = match.missingIngredients,
-            available = false
-        )
+        MissingIngredientsCard(match = match)
 
-        Column(
-            verticalArrangement =
-                Arrangement.spacedBy(8.dp)
-        ) {
-            TipidEyebrow(text = "Method")
-
-            match.recipe.steps.forEachIndexed {
-                    index,
-                    step ->
-                Row(
-                    horizontalArrangement =
-                        Arrangement.spacedBy(10.dp),
-                    verticalAlignment =
-                        Alignment.Top
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(
-                                colors.surfaceContainer
-                            ),
-                        contentAlignment =
-                            Alignment.Center
-                    ) {
-                        Text(
-                            text = (index + 1).toString(),
-                            style =
-                                MaterialTheme.typography.labelSmall
-                        )
-                    }
-
-                    Text(
-                        text = step,
-                        style =
-                            MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
+        RecipeMethodTimeline(steps = match.recipe.steps, recipeId = match.recipe.id)
 
           }
           val rightPane: @Composable () -> Unit = {
@@ -1206,3 +1170,85 @@ private fun RecipeHeart(
 }
 
 private const val RECIPE_EDITOR_NEW = "__new__"
+
+
+/** Recipe summary card with the meal cover photo on top. Tap to expand to full size. */
+@Composable
+private fun RecipeCoverCard(
+    recipe: PantryRecipe,
+    cover: MealPhotoCover?,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onOpenPhotos: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val height by animateDpAsState(
+        targetValue = if (expanded) 440.dp else 200.dp,
+        animationSpec = tween(320),
+        label = "recipeCoverHeight"
+    )
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = colors.inverseSurface,
+        contentColor = colors.inverseOnSurface
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (expanded) "Collapse photo" else "Expand photo",
+                        onClick = onToggle
+                    )
+            ) {
+                if (cover != null) {
+                    MealPhotoImage(
+                        file = cover.file,
+                        version = cover.version,
+                        modifier = Modifier.fillMaxSize(),
+                        maxEdge = 1600,
+                        contentScale = if (expanded) ContentScale.Fit else ContentScale.Crop,
+                        description = recipe.name,
+                        placeholder = colors.inverseSurface
+                    )
+                } else {
+                    TipidArtwork(modifier = Modifier.fillMaxSize(), seed = recipe.artworkSeed)
+                }
+                Box(
+                    modifier = Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(0.6f to Color.Transparent, 1f to colors.inverseSurface)
+                    )
+                )
+                Row(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    RecipeCoverChip(
+                        label = if (cover != null) "Photos \u00B7 " + cover.count else "+ Add photos",
+                        onClick = onOpenPhotos
+                    )
+                    RecipeCoverChip(label = if (expanded) "Collapse" else "Expand", onClick = onToggle)
+                }
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun RecipeCoverChip(label: String, onClick: () -> Unit) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge,
+        color = Color.White,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.45f))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+    )
+}

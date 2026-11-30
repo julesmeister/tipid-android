@@ -193,6 +193,40 @@ interface PurchaseDao {
         """
     )
     suspend fun deletePurchase(purchaseId: String)
+    
+    @Query("SELECT * FROM purchases WHERE id = :id LIMIT 1")
+    suspend fun getPurchase(id: String): PurchaseEntity?
+    
+    @Query("SELECT * FROM purchase_items WHERE id = :id LIMIT 1")
+    suspend fun getPurchaseItem(id: String): PurchaseItemEntity?
+    
+    @Query("SELECT * FROM price_observations WHERE purchaseItemId = :itemId")
+    suspend fun getItemObservations(itemId: String): List<PriceObservationEntity>
+    
+    @Query("DELETE FROM purchase_items WHERE id = :id")
+    suspend fun deletePurchaseItemRow(id: String)
+    
+    @Query("UPDATE purchases SET declaredTotal = :total WHERE id = :purchaseId")
+    suspend fun setDeclaredTotal(purchaseId: String, total: Double?)
+    
+    /** Removes one receipt line; its price records cascade. Pantry items are kept. */
+    @Transaction
+    suspend fun deletePurchaseItem(itemId: String, purchaseId: String, newTotal: Double?) {
+        setDeclaredTotal(purchaseId, newTotal)
+        deletePurchaseItemRow(itemId)
+    }
+    
+    /** Restores a removed line, its price records and the original total. */
+    @Transaction
+    suspend fun restorePurchaseItem(
+        item: PurchaseItemEntity,
+        observations: List<PriceObservationEntity>,
+        total: Double?
+    ) {
+        insertItems(listOf(item))
+        if (observations.isNotEmpty()) insertPriceObservations(observations)
+        setDeclaredTotal(item.purchaseId, total)
+    }
 }
 
 /** One purchase day and its cost: declared total, else the sum of its line prices. */

@@ -1,22 +1,40 @@
 package com.julesmeister.tipid.feature.planner
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.julesmeister.tipid.data.local.cooking.MealReactionEntity
 import com.julesmeister.tipid.ui.components.TipidArtwork
-import com.julesmeister.tipid.ui.components.TipidEyebrow
+import com.julesmeister.tipid.ui.components.TipidChip
+import com.julesmeister.tipid.ui.components.TipidChipSize
+import com.julesmeister.tipid.ui.components.TipidPrimaryButton
+import com.julesmeister.tipid.ui.components.TipidSecondaryButton
+import com.julesmeister.tipid.ui.components.TipidSheetOrPanel
+import com.julesmeister.tipid.ui.components.TipidSheetTitle
+import com.julesmeister.tipid.ui.components.tipidUseSidePanel
+
+/** Favorite and rate a meal. Same behavior as before, on the shared sheet. */
 @Composable
 internal fun MealQuickActions(
     title: String,
@@ -32,82 +50,60 @@ internal fun MealQuickActions(
     var stars by remember { mutableIntStateOf(reaction?.stars ?: 0) }
     var review by remember { mutableStateOf(reaction?.review.orEmpty()) }
     val favorite = reaction?.favorite == true
-    val source = remember { MutableInteractionSource() }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.6f))
-                .clickable(interactionSource = source, indication = null, onClick = onDismiss),
-            contentAlignment = Alignment.Center
+    val rated = (reaction?.stars ?: 0) in 1..5
+    val wide = tipidUseSidePanel()
+    val gutter = if (wide) 28.dp else 20.dp
+    TipidSheetOrPanel(asPanel = false, onDismiss = onDismiss, sheetMaxWidth = if (wide) 840.dp else 640.dp) {
+        Column(
+            modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                .padding(horizontal = gutter).padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 520.dp)
-                      .padding(horizontal = 20.dp)
-                    .clickable(interactionSource = source, indication = null, onClick = {}),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            TipidSheetTitle(eyebrow = "Meal", title = title, actionLabel = "Done", onAction = onDismiss)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = colors.surfaceContainer
             ) {
-                Surface(shape = MaterialTheme.shapes.large, color = colors.surface) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(Modifier.size(56.dp).clip(MaterialTheme.shapes.medium)) {
-                            TipidArtwork(modifier = Modifier.fillMaxSize(), seed = seed)
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(text = title, style = MaterialTheme.typography.titleMedium, maxLines = 2)
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.onSurfaceVariant
-                            )
-                        }
-                        Text(
-                            text = if (favorite) "\u2665" else "\u2661",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = if (favorite) colors.tertiary else colors.outline,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(role = Role.Button, onClick = onToggleFavorite)
-                                .padding(8.dp)
-                        )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.size(56.dp).clip(MaterialTheme.shapes.medium)) {
+                        TipidArtwork(modifier = Modifier.fillMaxSize(), seed = seed)
                     }
-                }
-                Surface(shape = MaterialTheme.shapes.large, color = colors.surface) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        TipidEyebrow(text = "Your rating")
-                        RatingStars(stars = stars, onSelect = { stars = it })
-                        OutlinedTextField(
-                            value = review,
-                            onValueChange = { review = it.take(500) },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Review (optional)") },
-                            minLines = 2,
-                            maxLines = 4
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Button(onClick = { onRate(stars, review) }, enabled = stars in 1..5) {
-                                Text("Save rating")
-                            }
-                            if ((reaction?.stars ?: 0) in 1..5) {
-                                TextButton(onClick = onClearRating) { Text("Remove") }
-                            }
-                        }
-                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TipidChip(
+                        label = if (favorite) "\u2665 Favorite" else "\u2661 Favorite",
+                        selected = favorite,
+                        size = TipidChipSize.Medium,
+                        onClick = onToggleFavorite
+                    )
                 }
             }
+            if (wide) {
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Top) {
+                    Column(modifier = Modifier.weight(1f)) { RatingPicker(stars) { stars = it } }
+                    Column(modifier = Modifier.weight(1f)) { RatingReviewField(review) { review = it } }
+                }
+            } else {
+                RatingPicker(stars) { stars = it }
+                RatingReviewField(review) { review = it }
+            }
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth().imePadding().padding(horizontal = gutter)
+                .padding(top = 4.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TipidPrimaryButton(text = "Save rating", onClick = { onRate(stars, review) }, enabled = stars in 1..5)
+            if (rated) TipidSecondaryButton(text = "Remove rating", onClick = onClearRating)
         }
     }
 }

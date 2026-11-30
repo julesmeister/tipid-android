@@ -16,6 +16,11 @@ import com.julesmeister.tipid.ui.components.TipidListIcon
 import com.julesmeister.tipid.ui.components.TipidListGroup
 import com.julesmeister.tipid.ui.components.TipidListChevron
 import com.julesmeister.tipid.ui.components.TipidListBadge
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material3.BottomSheetDefaults
+import com.julesmeister.tipid.ui.components.TipidListGrid
+import com.julesmeister.tipid.ui.components.TipidTileCard
+import com.julesmeister.tipid.ui.components.tipidUseSidePanel
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -153,10 +158,25 @@ internal fun DiscoverExploreSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var switching by remember { mutableStateOf(false) }
+    val wide = tipidUseSidePanel()
+    val pick: (DiscoverInlineView) -> Unit = { view ->
+        if (!switching) {
+            switching = true
+            scope.launch {
+                try {
+                    sheetState.hide()
+                    if (!sheetState.isVisible) onSelectView(view)
+                } finally {
+                    switching = false
+                }
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetMaxWidth = if (wide) 960.dp else BottomSheetDefaults.SheetMaxWidth,
         containerColor = MaterialTheme.colorScheme.background,
         tonalElevation = 0.dp,
         dragHandle = { TipidSheetHandle() }
@@ -165,7 +185,11 @@ internal fun DiscoverExploreSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+                .padding(
+                    start = if (wide) 32.dp else 20.dp,
+                    end = if (wide) 32.dp else 20.dp,
+                    bottom = 28.dp
+                ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             TipidSheetTitle(
@@ -176,46 +200,50 @@ internal fun DiscoverExploreSheet(
                 actionEnabled = !switching
             )
 
-            TipidListGroup(title = "Views", count = DiscoverInlineView.entries.size) {
-                DiscoverInlineView.entries.forEachIndexed { index, view ->
-                    val selected = view == selectedView
-                    val onPick: (() -> Unit)? = if (switching) null else {
-                        {
-                            if (!switching) {
-                                switching = true
-                                scope.launch {
-                                    try {
-                                        sheetState.hide()
-                                        if (!sheetState.isVisible) onSelectView(view)
-                                    } finally {
-                                        switching = false
+            if (wide) {
+                DiscoverViewTiles(selectedView = selectedView, enabled = !switching, onPick = pick)
+            } else {
+                TipidListGroup(title = "Views", count = DiscoverInlineView.entries.size) {
+                    DiscoverInlineView.entries.forEachIndexed { index, view ->
+                        val selected = view == selectedView
+                        val onPick: (() -> Unit)? = if (switching) null else {
+                            {
+                                if (!switching) {
+                                    switching = true
+                                    scope.launch {
+                                        try {
+                                            sheetState.hide()
+                                            if (!sheetState.isVisible) onSelectView(view)
+                                        } finally {
+                                            switching = false
+                                        }
                                     }
                                 }
                             }
                         }
+                        TipidListItem(
+                            title = view.title,
+                            supporting = view.subtitle,
+                            selected = selected,
+                            leading = {
+                                TipidListIcon(
+                                    icon = view.icon(),
+                                    tone = if (selected) TipidListTone.Accent else TipidListTone.Neutral
+                                )
+                            },
+                            trailing = {
+                                if (selected) {
+                                    TipidListBadge(text = "Current", tone = TipidListTone.Accent)
+                                } else {
+                                    TipidListChevron()
+                                }
+                            },
+                            showDivider = index < DiscoverInlineView.entries.lastIndex &&
+                                !selected &&
+                                DiscoverInlineView.entries[index + 1] != selectedView,
+                            onClick = onPick
+                        )
                     }
-                    TipidListItem(
-                        title = view.title,
-                        supporting = view.subtitle,
-                        selected = selected,
-                        leading = {
-                            TipidListIcon(
-                                icon = view.icon(),
-                                tone = if (selected) TipidListTone.Accent else TipidListTone.Neutral
-                            )
-                        },
-                        trailing = {
-                            if (selected) {
-                                TipidListBadge(text = "Current", tone = TipidListTone.Accent)
-                            } else {
-                                TipidListChevron()
-                            }
-                        },
-                        showDivider = index < DiscoverInlineView.entries.lastIndex &&
-                            !selected &&
-                            DiscoverInlineView.entries[index + 1] != selectedView,
-                        onClick = onPick
-                    )
                 }
             }
         }
@@ -368,4 +396,26 @@ private fun ImageVector.withStrokeWidth(width: Float): ImageVector {
         )
     }
     return builder.build()
+}
+
+
+@Composable
+private fun DiscoverViewTiles(
+    selectedView: DiscoverInlineView,
+    enabled: Boolean,
+    onPick: (DiscoverInlineView) -> Unit
+) {
+    TipidListGrid(items = DiscoverInlineView.entries.toList(), columns = 3) { view ->
+        val selected = view == selectedView
+        val tone = if (selected) TipidListTone.Accent else TipidListTone.Neutral
+        TipidTileCard(
+            title = view.title,
+            modifier = Modifier.fillMaxHeight(),
+            supporting = view.subtitle,
+            tone = tone,
+            leading = { TipidListIcon(icon = view.icon(), tone = tone) },
+            onClick = if (enabled) { { onPick(view) } } else null,
+            badge = if (selected) "Current" else null
+        )
+    }
 }

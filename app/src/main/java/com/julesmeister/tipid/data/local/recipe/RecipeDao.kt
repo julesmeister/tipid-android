@@ -42,6 +42,27 @@ interface RecipeDao {
     /** Archives a recipe of one source. Cooked history keeps its own snapshot. */
     @Query("UPDATE recipes SET archived = :archived, updatedAtEpochMillis = :now WHERE id = :id AND source = :source")
     suspend fun setArchived(id: String, source: String, archived: Boolean, now: Long)
+    
+    /** Archived user and AI recipes, newest first. Built-in recipes are never archived. */
+    @Transaction
+    @Query("SELECT * FROM recipes WHERE archived = 1 AND source != 'CATALOG' " +
+        "ORDER BY updatedAtEpochMillis DESC")
+    fun observeArchived(): Flow<List<RecipeWithDetails>>
+    
+    /** Archives or restores any non-catalog recipe. */
+    @Query("UPDATE recipes SET archived = :archived, updatedAtEpochMillis = :now " +
+        "WHERE id = :id AND source != 'CATALOG'")
+    suspend fun setArchivedEditable(id: String, archived: Boolean, now: Long)
+    
+    @Query("DELETE FROM recipes WHERE id = :id AND source != 'CATALOG'")
+    suspend fun deleteEditableRow(id: String)
+    
+    /** Permanently deletes a non-catalog recipe; ingredients and steps cascade. */
+    @Transaction
+    suspend fun deleteEditable(id: String) {
+        removeFavorite(id)
+        deleteEditableRow(id)
+    }
 
     @Insert
     suspend fun insertIngredients(rows: List<RecipeIngredientEntity>)

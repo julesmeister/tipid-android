@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.asStateFlow
 
 data class CalendarMealEditor(
     val mealId: String? = null,
@@ -910,6 +911,46 @@ class CalendarViewModel @Inject constructor(
         }
     }
 
+    private val removedMealState = MutableStateFlow<CalendarPlannedMeal?>(null)
+    internal val removedMeal: StateFlow<CalendarPlannedMeal?> = removedMealState.asStateFlow()
+    
+    /** Swipe removal: deletes the planned meal and keeps it for Undo. Recipe, photos and ratings stay. */
+    internal fun removeMealSwipe(meal: CalendarPlannedMeal) {
+        viewModelScope.launch {
+            try {
+                mealPlanRepository.delete(meal.id)
+                transient.update { state ->
+                    state.copy(editor = state.editor?.takeIf { it.mealId != meal.id }, persistenceError = null)
+                }
+                removedMealState.value = meal
+            } catch (exception: Exception) {
+                transient.update { it.copy(persistenceError = exception.message ?: "Meal could not be removed.") }
+            }
+        }
+    }
+    
+    internal fun undoRemoveMeal() {
+        val last = removedMealState.value ?: return
+        removedMealState.value = null
+        viewModelScope.launch {
+            runCatching {
+                mealPlanRepository.upsert(
+                    MealPlan(
+                        id = last.id, date = last.date, slot = last.slot.toDomain(), title = last.title,
+                        servings = last.servings, note = last.note, createdAt = last.createdAt,
+                        updatedAt = clock.instant(), recipeId = last.recipeId,
+                        pantryCoverageAtPlanning = last.pantryCoverageAtPlanning,
+                        missingIngredientCountAtPlanning = last.missingIngredientCountAtPlanning
+                    )
+                )
+            }
+        }
+    }
+    
+    internal fun dismissRemovedMeal() {
+        removedMealState.value = null
+    }
+    
     private companion object {
         const val USE_SOON_WINDOW_DAYS = 7L
         const val USE_SOON_LIMIT = 5

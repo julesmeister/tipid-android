@@ -21,6 +21,9 @@ import com.julesmeister.tipid.data.local.household.HouseholdEntity
 import com.julesmeister.tipid.data.local.household.HouseholdMemberEntity
 
 import androidx.room.Database
+import androidx.room.AutoMigration
+import com.julesmeister.tipid.data.local.photo.MealPhotoDao
+import com.julesmeister.tipid.data.local.photo.MealPhotoEntity
 import androidx.room.RoomDatabase
 import com.julesmeister.tipid.data.local.dao.GroceryDao
 import com.julesmeister.tipid.data.local.dao.PantryDao
@@ -48,9 +51,14 @@ import com.julesmeister.tipid.data.local.purchase.PurchaseItemEntity
           
           MealReactionEntity::class,
           HouseholdEntity::class,
-          HouseholdMemberEntity::class
+          HouseholdMemberEntity::class,
+            MealPhotoEntity::class
     ],
-    version = 15,
+    version = 17,
+    autoMigrations = [
+        AutoMigration(from = 15, to = 16),
+        AutoMigration(from = 16, to = 17)
+    ],
     exportSchema = true
 )
 abstract class TipidDatabase : RoomDatabase() {
@@ -74,4 +82,5 @@ abstract class TipidDatabase : RoomDatabase() {
     
     abstract fun mealReactionDao(): MealReactionDao
     abstract fun householdDao(): HouseholdDao
+    abstract fun mealPhotoDao(): MealPhotoDao
 }
