@@ -1,6 +1,12 @@
 package com.julesmeister.tipid.feature.grocery
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -46,7 +52,12 @@ import com.julesmeister.tipid.ui.components.tipidScreenWidth
 import com.julesmeister.tipid.ui.components.tipidWidthClassFor
 import java.time.LocalDate
 
-/** Seven days, four optional slots each. Seven columns on landscape tablets, a day strip elsewhere. */
+/** A drafted change to one slot: a recipe to add, or null to remove the saved meal. */
+private data class WeekDraft(val recipeId: String?, val title: String?)
+
+private fun weekKey(date: LocalDate, slot: MealSlot): String = date.toEpochDay().toString() + "|" + slot.name
+
+/** Seven days, four optional slots each. Changes are drafted, then saved to Calendar together. */
 @Composable
 internal fun NextGroceryWeekPlanner(
     weekStart: LocalDate,
@@ -65,29 +76,42 @@ internal fun NextGroceryWeekPlanner(
         mutableStateOf(if (today in days) today.toEpochDay() else weekStart.toEpochDay())
     }
     val pickedDay = LocalDate.ofEpochDay(pickedEpoch)
+    val draft = remember { mutableStateMapOf<String, WeekDraft>() }
     val weekPlans = plans.filter { it.date in days }
-    val planned = weekPlans.map { it.date to it.slot }.distinct().size
+    fun savedAt(date: LocalDate, slot: MealSlot): MealPlan? = weekPlans.firstOrNull { it.date == date && it.slot == slot }
+    val planned = days.sumOf { d ->
+        MealSlot.entries.count { s ->
+            val change = draft[weekKey(d, s)]
+            if (change != null) change.recipeId != null else savedAt(d, s) != null
+        }
+    }
     val weekCost = days.sumOf { dayCosts[it] ?: 0.0 }
+    val tile: @Composable (LocalDate, MealSlot, Modifier) -> Unit = { date, slot, m ->
+        SlotTile(slot = slot, meal = savedAt(date, slot), change = draft[weekKey(date, slot)],
+            enabled = !date.isBefore(today), modifier = m, onClick = { pending = date to slot })
+    }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         WeekFillCard(planned = planned, total = days.size * MealSlot.entries.size, cost = weekCost)
+        WeekDraftBar(
+            count = draft.size,
+            onDiscard = { draft.clear() },
+            onSave = {
+                draft.toMap().forEach { (key, change) ->
+                    val parts = key.split("|")
+                    val date = LocalDate.ofEpochDay(parts[0].toLong())
+                    val slot = MealSlot.valueOf(parts[1])
+                    val recipeId = change.recipeId
+                    if (recipeId != null) onAssign(date, slot, recipeId) else savedAt(date, slot)?.let { onRemove(it.id) }
+                }
+                draft.clear()
+            }
+        )
         if (wide) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Top
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 days.forEach { date ->
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         WideDayHeader(date, today, dayCosts[date])
-                        MealSlot.entries.forEach { slot ->
-                            SlotTile(
-                                slot = slot,
-                                meal = weekPlans.firstOrNull { it.date == date && it.slot == slot },
-                                enabled = !date.isBefore(today),
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = { pending = date to slot }
-                            )
-                        }
+                        MealSlot.entries.forEach { slot -> tile(date, slot, Modifier.fillMaxWidth()) }
                     }
                 }
             }
@@ -96,45 +120,64 @@ internal fun NextGroceryWeekPlanner(
             DayTitle(pickedDay, today, dayCosts[pickedDay])
             MealSlot.entries.chunked(2).forEach { pair ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    pair.forEach { slot ->
-                        SlotTile(
-                            slot = slot,
-                            meal = weekPlans.firstOrNull { it.date == pickedDay && it.slot == slot },
-                            enabled = !pickedDay.isBefore(today),
-                            modifier = Modifier.weight(1f),
-                            onClick = { pending = pickedDay to slot }
-                        )
-                    }
+                    pair.forEach { slot -> tile(pickedDay, slot, Modifier.weight(1f)) }
                 }
             }
             if (pickedDay.isBefore(today)) {
-                Text(
-                    text = "Past days are read-only.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text(text = "Past days are read-only.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
     pending?.let { (date, slot) ->
-        val current = weekPlans.firstOrNull { it.date == date && it.slot == slot }
+        val current = savedAt(date, slot)
+        val key = weekKey(date, slot)
         WeekMealPicker(
-            date = date,
-            slot = slot,
-            current = current,
-            recipes = recipes,
-            selected = selected,
+            date = date, slot = slot, current = current, recipes = recipes, selected = selected,
             onPick = { recipe ->
-                onAssign(date, slot, recipe.id)
+                if (current?.recipeId == recipe.id) draft.remove(key) else draft[key] = WeekDraft(recipe.id, recipe.name)
                 pending = null
             },
             onRemove = {
-                current?.let { onRemove(it.id) }
+                if (current != null) draft[key] = WeekDraft(null, null) else draft.remove(key)
                 pending = null
             },
             onDismiss = { pending = null }
         )
     }
+}
+
+/** Shown while there are unsaved Week changes. */
+@Composable
+private fun WeekDraftBar(count: Int, onDiscard: () -> Unit, onSave: () -> Unit) {
+    AnimatedVisibility(
+        visible = count > 0,
+        enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+        exit = fadeOut(tween(140)) + shrinkVertically(tween(200))
+    ) {
+        val colors = MaterialTheme.colorScheme
+        Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+            color = colors.inverseSurface, contentColor = colors.inverseOnSurface) {
+            Row(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = count.toString() + (if (count == 1) " change" else " changes") + " not in Calendar yet",
+                        style = MaterialTheme.typography.titleSmall)
+                    Text(text = "Save to add them to your Calendar and grocery plan.",
+                        style = MaterialTheme.typography.bodySmall, color = colors.inverseOnSurface.copy(alpha = 0.75f))
+                }
+                WeekBarPill("Discard", Color.Transparent, colors.inverseOnSurface, onDiscard)
+                WeekBarPill("Save to Calendar", colors.inversePrimary, colors.inverseSurface, onSave)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekBarPill(label: String, container: Color, content: Color, onClick: () -> Unit) {
+    Text(text = label, style = MaterialTheme.typography.labelLarge, color = content,
+        modifier = Modifier.clip(CircleShape).background(container)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp))
 }
 
 @Composable
@@ -190,52 +233,55 @@ private fun WeekFillCard(planned: Int, total: Int, cost: Double) {
 private fun SlotTile(
     slot: MealSlot,
     meal: MealPlan?,
+    change: WeekDraft?,
     enabled: Boolean,
     modifier: Modifier,
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val filled = meal != null
+    val adding = change?.recipeId != null
+    val removing = change != null && change.recipeId == null && meal != null
+    val title = if (adding) change?.title else if (removing) null else meal?.title
+    val recipeId = if (adding) change?.recipeId else meal?.recipeId
+    val filled = title != null
+    val accent = when {
+        adding -> colors.tertiary
+        removing -> colors.error
+        filled -> colors.primary.copy(alpha = 0.45f)
+        else -> colors.outlineVariant
+    }
+    val status = when {
+        adding -> "New"
+        removing -> "Removing"
+        filled -> "\u2713 In Calendar"
+        else -> null
+    }
     Surface(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.large)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        modifier = modifier.clip(MaterialTheme.shapes.large).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         shape = MaterialTheme.shapes.large,
-        color = if (filled) colors.primaryContainer else colors.surface,
-        border = BorderStroke(1.dp, if (filled) colors.primary else colors.outlineVariant)
+        color = if (filled) colors.surface else colors.surfaceContainer,
+        border = BorderStroke(if (adding || removing) 1.5.dp else 1.dp, accent)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 76.dp)
-                .alpha(if (enabled) 1f else 0.45f)
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = weekSlotName(slot),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (filled) colors.onPrimaryContainer.copy(alpha = 0.7f) else colors.onSurfaceVariant
-            )
-            if (meal != null) {
-                Text(
-                    text = meal.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.onPrimaryContainer,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = meal.servings.toString() + (if (meal.servings == 1) " serving" else " servings"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onPrimaryContainer.copy(alpha = 0.7f)
-                )
-            } else {
-                Text(
-                    text = "+ Plan",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.onSurfaceVariant
-                )
+        Row(modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).alpha(if (enabled) 1f else 0.45f).padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (filled) MealThumbnail(recipeId = recipeId, seed = (title ?: "").hashCode(), size = 40.dp, description = title)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(text = weekSlotName(slot), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    if (status != null) Text(text = status, style = MaterialTheme.typography.labelSmall,
+                        color = if (adding || removing) accent else colors.primary, maxLines = 1)
+                }
+                if (title != null) {
+                    Text(text = title, style = MaterialTheme.typography.titleSmall, color = colors.onSurface,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (!adding && meal != null) {
+                        Text(text = meal.servings.toString() + (if (meal.servings == 1) " serving" else " servings"),
+                            style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    }
+                } else {
+                    Text(text = if (removing) meal?.title ?: "+ Plan" else "+ Plan", style = MaterialTheme.typography.labelLarge,
+                        color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.julesmeister.tipid.feature.planner.MealQuickActions
+import com.julesmeister.tipid.feature.planner.CookingHistoryEntry
 import com.julesmeister.tipid.feature.grocery.MealThumbnail
 import com.julesmeister.tipid.feature.planner.MealReactionViewModel
 import com.julesmeister.tipid.data.local.cooking.MealReactionEntity
@@ -107,6 +108,7 @@ internal fun CookTodayView(viewModel: HomeViewModel) {
             ) {
                 CookTodayHero(dateLabel = dateLabel)
                 CookTodayRemovedBar(viewModel = viewModel)
+                CookingHistoryEntry()
 
                 when (val result = state) {
                     CookTodayState.Loading -> TipidListEmpty(

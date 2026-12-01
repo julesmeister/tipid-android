@@ -254,6 +254,7 @@ private fun CalendarMealCard(meal: CalendarPlannedMeal, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
                 TipidMetadata(text = CalendarLogic.mealMetadata(meal))
+                CookedStatusLine(mealId = meal.id, recipeId = meal.recipeId)
             }
             Icon(
                 imageVector = TipidIcons.ChevronRight,

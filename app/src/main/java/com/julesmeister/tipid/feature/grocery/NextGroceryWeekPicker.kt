@@ -24,6 +24,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.julesmeister.tipid.ui.components.TipidSidePanel
+import com.julesmeister.tipid.ui.components.TipidFormField
 import com.julesmeister.tipid.domain.model.MealPlan
 import com.julesmeister.tipid.domain.model.MealSlot
 import com.julesmeister.tipid.feature.home.PantryRecipe
@@ -42,8 +53,7 @@ import java.util.Locale
 internal fun weekSlotName(slot: MealSlot): String =
     slot.name.lowercase(Locale.US).replaceFirstChar { it.uppercase() }
 
-/** Bottom sheet for one meal slot: selected meals first, then every recipe. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Slides in from the right: what is planned in this slot, then every recipe to choose from. */
 @Composable
 internal fun WeekMealPicker(
     date: LocalDate,
@@ -57,59 +67,54 @@ internal fun WeekMealPicker(
 ) {
     val colors = MaterialTheme.colorScheme
     val spacing = TipidThemeTokens.spacing
-    val chosen = recipes.filter { it.id in selected }
-    val others = recipes.filter { it.id !in selected }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        sheetMaxWidth = 640.dp,
-        containerColor = colors.background,
-        tonalElevation = 0.dp,
-        dragHandle = { WeekPickerGrip() }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = spacing.screenHorizontal)
-                .padding(bottom = spacing.large),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    TipidEyebrow(text = CalendarLogic.dateLine(date) + " \u00B7 " + weekSlotName(slot))
-                    Text(
-                        text = "Choose a meal",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = colors.onBackground
-                    )
-                }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-            }
-            if (current != null) {
-                Text(
-                    text = "Planned now: " + current.title,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant
+    var query by remember { mutableStateOf("") }
+    val needle = query.trim().lowercase(Locale.getDefault())
+    val shown = if (needle.isEmpty()) recipes else recipes.filter { it.name.lowercase(Locale.getDefault()).contains(needle) }
+    val chosen = shown.filter { it.id in selected }
+    val others = shown.filter { it.id !in selected }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).clickable(
+                    interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss
                 )
-            }
-            PickerGroup("Your selected meals", chosen, current, onPick)
-            PickerGroup("All recipes", others, current, onPick)
-            if (recipes.isEmpty()) {
-                Text(
-                    text = "No recipes yet. Add one from Discover, Meal ideas.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant
-                )
-            }
-            if (current != null) {
-                TipidListGroup {
-                    TipidListItem(
-                        title = "Remove from this slot",
-                        destructive = true,
-                        showDivider = false,
-                        onClick = onRemove
-                    )
+            )
+            TipidSidePanel(onClose = onDismiss, modifier = Modifier.align(Alignment.CenterEnd)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                        .padding(horizontal = spacing.screenHorizontal).padding(bottom = spacing.large),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Column {
+                        TipidEyebrow(text = CalendarLogic.dateLine(date) + " \u00B7 " + weekSlotName(slot))
+                        Text(
+                            text = if (current != null) "Change meal" else "Choose a meal",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = colors.onBackground
+                        )
+                    }
+                    if (current != null) {
+                        TipidListGroup(title = "In this slot") {
+                            TipidListItem(
+                                title = current.title,
+                                supporting = current.servings.toString() + (if (current.servings == 1) " serving" else " servings"),
+                                leading = { MealThumbnail(recipeId = current.recipeId, seed = current.title.hashCode(), size = 40.dp, description = current.title) },
+                                trailing = { TipidListBadge(text = "Planned", tone = TipidListTone.Positive) },
+                                showDivider = true
+                            )
+                            TipidListItem(title = "Remove from this slot", destructive = true, showDivider = false, onClick = onRemove)
+                        }
+                    }
+                    TipidFormField(value = query, onValueChange = { query = it.take(40) }, label = "Search recipes", placeholder = "Meal name")
+                    PickerGroup("Your selected meals", chosen, current, onPick)
+                    PickerGroup(if (chosen.isEmpty()) "Recipes" else "All recipes", others, current, onPick)
+                    if (shown.isEmpty()) {
+                        Text(
+                            text = if (recipes.isEmpty()) "No recipes yet. Add one from Discover, Meal ideas." else "No recipes match.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
