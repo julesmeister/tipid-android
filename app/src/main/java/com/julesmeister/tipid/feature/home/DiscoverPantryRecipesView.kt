@@ -7,6 +7,7 @@ import com.julesmeister.tipid.data.local.photo.MealPhotoCover
 import com.julesmeister.tipid.feature.grocery.MealPhotoImage
 import com.julesmeister.tipid.feature.grocery.MealPhotosPage
 import com.julesmeister.tipid.feature.grocery.MealPhotosViewModel
+import com.julesmeister.tipid.feature.grocery.MealThumbnail
 import com.julesmeister.tipid.ui.icons.TipidIcons
 import androidx.compose.material3.Icon
 import com.julesmeister.tipid.feature.planner.CookMealSheet
@@ -507,16 +508,7 @@ private fun RecipeMatchCard(
             verticalAlignment =
                 Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(MaterialTheme.shapes.medium)
-            ) {
-                TipidArtwork(
-                    modifier = Modifier.fillMaxSize(),
-                    seed = match.recipe.artworkSeed
-                )
-            }
+            MealThumbnail(recipeId = match.recipe.id, seed = match.recipe.artworkSeed, size = 64.dp, description = match.recipe.name)
 
             Column(
                 modifier = Modifier.weight(1f),
@@ -1108,10 +1100,9 @@ private fun RecipeLibrarySection(
                         value = if (match.canCookNow) "Ready" else match.missingIngredientCount.toString() + " missing",
                         tone = tone,
                         leading = {
-                            TipidListRing(
-                                progress = match.weightedPantryCoverage / 100f,
-                                tone = tone,
-                                label = match.weightedPantryCoverage.toString()
+                            MealThumbnail(
+                                recipeId = match.recipe.id, seed = match.recipe.artworkSeed, size = 48.dp,
+                                description = match.recipe.name, coverage = match.weightedPantryCoverage / 100f, coverageTone = tone
                             )
                         },
                         trailing = {

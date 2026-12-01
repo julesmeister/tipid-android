@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.julesmeister.tipid.data.local.cooking.MealReactionEntity
+import com.julesmeister.tipid.feature.grocery.MealThumbnail
 import com.julesmeister.tipid.ui.components.TipidArtwork
 import com.julesmeister.tipid.ui.components.TipidChip
 import com.julesmeister.tipid.ui.components.TipidChipSize
@@ -44,6 +45,7 @@ internal fun MealQuickActions(
     onToggleFavorite: () -> Unit,
     onRate: (Int, String) -> Unit,
     onClearRating: () -> Unit,
+    recipeId: String? = null,
     onDismiss: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -70,9 +72,7 @@ internal fun MealQuickActions(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.size(56.dp).clip(MaterialTheme.shapes.medium)) {
-                        TipidArtwork(modifier = Modifier.fillMaxSize(), seed = seed)
-                    }
+                    MealThumbnail(recipeId = recipeId, seed = seed, size = 56.dp, description = title)
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,

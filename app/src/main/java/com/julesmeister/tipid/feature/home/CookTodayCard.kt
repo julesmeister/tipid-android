@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.julesmeister.tipid.feature.planner.MealQuickActions
+import com.julesmeister.tipid.feature.grocery.MealThumbnail
 import com.julesmeister.tipid.feature.planner.MealReactionViewModel
 import com.julesmeister.tipid.data.local.cooking.MealReactionEntity
 import com.julesmeister.tipid.domain.model.MealPlan
@@ -226,6 +227,7 @@ Box(modifier = Modifier.fillMaxWidth()) {
                 title = active.title,
                 subtitle = active.servings.toString() + " servings",
                 seed = active.title.hashCode(),
+                recipeId = active.recipeId,
                 reaction = cookTodayReaction(active, reactions[quickKey], savedRecipeIds),
                 onToggleFavorite = {
                       val linked = active.recipeId
@@ -328,7 +330,7 @@ private fun CookTodayMealRow(
         } else {
             "No recipe linked to this meal"
         },
-        leading = { TipidListIcon(icon = TipidIcons.Meal, tone = tone) },
+        leading = { MealThumbnail(recipeId = meal.recipeId, seed = meal.title.hashCode(), size = 44.dp, description = meal.title) },
         trailing = {
             TipidListBadge(text = if (hasRecipe) "Recipe" else "No recipe", tone = tone)
         },

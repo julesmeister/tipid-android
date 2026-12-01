@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.julesmeister.tipid.domain.model.PantryItem
 import com.julesmeister.tipid.feature.home.DiscoverLogic
 import com.julesmeister.tipid.feature.home.ExpiryUrgency
+import com.julesmeister.tipid.feature.grocery.MealThumbnail
 import com.julesmeister.tipid.ui.components.TipidArtwork
 import com.julesmeister.tipid.ui.components.TipidEyebrow
 import com.julesmeister.tipid.ui.components.TipidMetadata
@@ -243,9 +244,7 @@ private fun CalendarMealCard(meal: CalendarPlannedMeal, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(modifier = Modifier.size(48.dp).clip(MaterialTheme.shapes.medium)) {
-                TipidArtwork(modifier = Modifier.fillMaxSize(), seed = meal.title.hashCode())
-            }
+            MealThumbnail(recipeId = meal.recipeId, seed = meal.title.hashCode(), size = 48.dp, description = meal.title)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = meal.title,
