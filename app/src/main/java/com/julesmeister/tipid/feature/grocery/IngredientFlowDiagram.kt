@@ -51,6 +51,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.zIndex
 import com.julesmeister.tipid.domain.model.PantryUnit
 import com.julesmeister.tipid.feature.planner.TipidViewState
 import com.julesmeister.tipid.ui.components.TipidWidthClass
@@ -112,7 +114,11 @@ internal fun IngredientFlowDiagram(
     onIngredient: (FlowIngredient) -> Unit,
     modifier: Modifier = Modifier,
     colorOrder: List<String> = emptyList(),
-    price: (String) -> FlowPrice? = { null }
+    price: (String) -> FlowPrice? = { null },
+    onMealDetails: (FlowMeal) -> Unit = {},
+    onIngredientDetails: (FlowIngredient) -> Unit = {},
+    onIngredientBuy: ((FlowIngredient) -> Unit)? = null,
+    onClear: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
@@ -156,7 +162,7 @@ internal fun IngredientFlowDiagram(
         val height = maxOf(mealCol, ingCol)
         val mealTop = (height - mealCol) / 2f
         val ingTop = (height - ingCol) / 2f
-        Box(modifier = Modifier.width(total).height(height).drawBehind {
+        Box(modifier = Modifier.padding(top = if (focus.active) 52.dp else 0.dp).width(total).height(height).drawBehind {
             flow.links.forEach { link ->
                 val mi = mealIndex[link.mealId]
                 val ii = ingIndex[link.ingredientKey]
@@ -199,6 +205,25 @@ internal fun IngredientFlowDiagram(
                 FlowIngredientNode(item, dots, price(item.key), focus.ingredientKey == item.key, { onIngredient(item) },
                     Modifier.offset(mealW + gap, ingTop + (ingH + ingGap) * i).width(ingW).height(ingH))
             }
+            focus.mealId?.let { id -> mealIndex[id]?.let { i ->
+                val meal = flow.meals[i]
+                val top = mealTop + (mealH + mealGap) * i
+                FlowNodeToolbar(Modifier.offset(4.dp, top - 46.dp).zIndex(2f)) {
+                    FlowToolButton("\u24D8", "Details") { onMealDetails(meal) }
+                    FlowToolButton("+", "Ingredient") { onMealDetails(meal) }
+                    FlowToolButton("\u2715", "") { onClear() }
+                }
+            } }
+            focus.ingredientKey?.let { key -> ingIndex[key]?.let { i ->
+                val item = ingredients[i]
+                val top = ingTop + (ingH + ingGap) * i
+                val buy = onIngredientBuy
+                FlowNodeToolbar(Modifier.offset(mealW + gap, top - 46.dp).zIndex(2f)) {
+                    FlowToolButton("\u24D8", "Details") { onIngredientDetails(item) }
+                    if (!item.covered && buy != null) FlowToolButton("+", "Grocery") { buy(item) }
+                    FlowToolButton("\u2715", "") { onClear() }
+                }
+            } }
         }
     }
 }
@@ -282,5 +307,26 @@ private fun FlowResizeHandle(onResize: (Float) -> Unit, onDone: () -> Unit, modi
         contentAlignment = Alignment.Center) {
         Box(modifier = Modifier.width(4.dp).fillMaxHeight(0.62f).clip(CircleShape)
             .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)))
+    }
+}
+
+/** Small dark pill of actions that floats just above the selected node. */
+@Composable
+private fun FlowNodeToolbar(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(modifier = modifier, shape = CircleShape, color = colors.inverseSurface,
+        contentColor = colors.inverseOnSurface, shadowElevation = 6.dp) {
+        Row(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically, content = content)
+    }
+}
+
+@Composable
+private fun FlowToolButton(glyph: String, label: String, onClick: () -> Unit) {
+    Row(modifier = Modifier.clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
+        .padding(horizontal = 10.dp, vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(text = glyph, style = MaterialTheme.typography.labelLarge)
+        if (label.isNotEmpty()) Text(text = label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
     }
 }

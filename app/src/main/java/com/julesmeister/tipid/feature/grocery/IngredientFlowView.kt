@@ -97,8 +97,13 @@ internal fun IngredientFlowView(plans: List<MealPlan>, picked: Map<String, Int>,
             meals.isEmpty() -> TipidListEmpty(title = "No meals this week", message = "Plan meals in the Week tab, or pick some above. Their ingredients flow in here.")
             scoped.ingredients.isEmpty() -> TipidListEmpty(title = "Nothing matches", message = "Try another day or filter.")
             else -> IngredientFlowDiagram(flow = isolateFlow(scoped, focus), focus = focus, colorOrder = full.meals.map { it.id }, price = { priced[it] },
-                onMeal = { focus = FlowFocus(mealId = it.id); openMeal = it.id },
-                onIngredient = { focus = FlowFocus(ingredientKey = it.key); openItem = it.key })
+                onMeal = { focus = if (focus.mealId == it.id) FlowFocus() else FlowFocus(mealId = it.id) },
+                onIngredient = { focus = if (focus.ingredientKey == it.key) FlowFocus() else FlowFocus(ingredientKey = it.key) },
+                onMealDetails = { openMeal = it.id },
+                onIngredientDetails = { openItem = it.key },
+                onIngredientBuy = { ing -> onAddToGrocery(NextGrocerySuggestion(ing.name, ing.toBuy, ing.unit, NextGroceryPriority.MEAL_PLAN,
+                    "From ingredient flow", ing.mealIds.mapNotNull { id -> full.meals.firstOrNull { it.id == id }?.title }.distinct())) },
+                onClear = { focus = FlowFocus() })
         }
         if (focus.active) TipidChip(label = "Show all", size = TipidChipSize.Medium, onClick = { focus = FlowFocus() })
         if (full.spare.isNotEmpty()) FlowSpareList(full.spare)
