@@ -125,19 +125,26 @@ class CalendarViewModel @Inject constructor(
     private val today: LocalDate =
         LocalDate.now(clock)
 
+    private val restoredView = TipidViewState.loadCalendar(appContext, today)
+    
     private val selection =
         MutableStateFlow(
             CalendarSelectionState(
-                selectedDate = today,
-                viewMode = CalendarViewMode.DAY
+                selectedDate = restoredView.date,
+                viewMode = restoredView.mode
             )
         )
 
+    private val persistSelection = viewModelScope.launch {
+        selection.collect { TipidViewState.saveCalendar(appContext, it.selectedDate, it.viewMode, today) }
+    }
+    
     private val transient =
         MutableStateFlow(
             CalendarUiState(
                 today = today,
-                selectedDate = today
+                selectedDate = restoredView.date,
+                viewMode = restoredView.mode
             )
         )
 

@@ -56,7 +56,7 @@ private fun NextGroceryContent(
     val photoModel: MealPhotosViewModel = hiltViewModel()
     val covers by photoModel.covers.collectAsStateWithLifecycle()
     var photoRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
-    var showWeek by rememberSaveable { mutableStateOf(false) }
+    val showWeek by viewModel.showWeekState.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<GroceryItem?>(null) }
     val today = remember { LocalDate.now() }
     val currentWeek = remember { CalendarLogic.weekStart(today) }
@@ -103,7 +103,7 @@ private fun NextGroceryContent(
                 }
             },
             below = {
-                NextGroceryViewSelector(showWeek = showWeek, onChange = { showWeek = it })
+                NextGroceryViewSelector(showWeek = showWeek, onChange = viewModel::setShowWeek)
             }
         )
         NextGroceryMealGallery(

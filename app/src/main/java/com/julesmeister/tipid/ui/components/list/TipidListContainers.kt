@@ -60,10 +60,9 @@ fun TipidListSectionHeader(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 32.dp)
-            .clip(MaterialTheme.shapes.small)
             .then(
                 if (onToggle != null) {
-                    Modifier.clickable(role = Role.Button, onClick = onToggle)
+                    Modifier.clip(MaterialTheme.shapes.small).clickable(role = Role.Button, onClick = onToggle).padding(horizontal = 6.dp, vertical = 4.dp)
                 } else {
                     Modifier
                 }

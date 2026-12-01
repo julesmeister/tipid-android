@@ -15,7 +15,10 @@ import com.julesmeister.tipid.domain.repository.MealPlanRange
 import com.julesmeister.tipid.domain.repository.MealPlanRepository
 import com.julesmeister.tipid.domain.repository.PantryRepository
 import com.julesmeister.tipid.domain.repository.RecipeRepository
+import android.content.Context
+import com.julesmeister.tipid.feature.planner.TipidViewState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
@@ -53,7 +56,8 @@ class NextGroceryViewModel @Inject constructor(
     recipeRepository: RecipeRepository,
     pantryRepository: PantryRepository,
     private val groceryRepository: GroceryRepository,
-    purchaseDao: PurchaseDao
+    purchaseDao: PurchaseDao,
+    @ApplicationContext private val appContext: Context
 ) : ViewModel() {
     private val today = LocalDate.now()
     private val live = NextGroceryLiveData(
@@ -67,7 +71,7 @@ class NextGroceryViewModel @Inject constructor(
     private val allRecipes = recipeRepository.observeAll()
     private val allPantry = pantryRepository.observeAll()
     private val allGroceries = groceryRepository.observeAll()
-    private val weekStart = MutableStateFlow(CalendarLogic.weekStart(today))
+    private val weekStart = MutableStateFlow(TipidViewState.loadGrocery(appContext, today).weekStart)
     val weekStartState: StateFlow<LocalDate> = weekStart
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -244,12 +248,26 @@ class NextGroceryViewModel @Inject constructor(
         }
     }
 
+    private val showWeek = MutableStateFlow(TipidViewState.loadGrocery(appContext, today).showWeek)
+    val showWeekState: StateFlow<Boolean> = showWeek
+    
+    fun setShowWeek(value: Boolean) {
+        showWeek.value = value
+        TipidViewState.saveGroceryShowWeek(appContext, value)
+    }
+    
+    private fun saveWeek() {
+        TipidViewState.saveGroceryWeek(appContext, weekStart.value, today)
+    }
+    
     fun shiftWeek(steps: Long) {
         weekStart.value = weekStart.value.plusWeeks(steps)
+        saveWeek()
     }
 
     fun resetWeek() {
         weekStart.value = CalendarLogic.weekStart(today)
+        saveWeek()
     }
 
     /** Estimated ingredient cost per planned day, from recorded prices only. */
