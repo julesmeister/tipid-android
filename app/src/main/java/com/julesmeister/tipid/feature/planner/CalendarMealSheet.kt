@@ -63,16 +63,19 @@ internal fun CalendarMealSheet(
         tonalElevation = 0.dp,
         dragHandle = { MealSheetGrip() }
     ) {
+        Column(modifier = Modifier.fillMaxWidth().imePadding()) {
+            Box(modifier = Modifier.padding(horizontal = if (wide) 32.dp else 20.dp).padding(bottom = 12.dp)) {
+                MealSheetHeader(editor = editor, c = callbacks)
+            }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .imePadding()
+                .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = if (wide) 32.dp else 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            MealSheetHeader(editor = editor, onDismiss = onDismiss)
             if (wide) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -102,6 +105,7 @@ internal fun CalendarMealSheet(
                     start = 4
                 )
             }
+        }
         }
     }
 }
