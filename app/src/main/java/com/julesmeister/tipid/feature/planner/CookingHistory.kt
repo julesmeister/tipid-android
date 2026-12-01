@@ -30,6 +30,9 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import com.julesmeister.tipid.data.local.cooking.CookedMealEntity
 
 /** One cooked meal with its rating. */
 data class CookedEntry(
@@ -45,6 +48,8 @@ data class CookedEntry(
     val stars: Int,
     val review: String?
 )
+
+data class RemovedCooked(val meal: CookedMealEntity, val rows: List<PantryConsumptionEntity>)
 
 data class RecipeCookStats(val count: Int, val last: LocalDate)
 
@@ -89,6 +94,38 @@ class CookedMealsViewModel @Inject constructor(
 
     fun ingredientsUsed(cookedMealId: String): Flow<List<PantryConsumptionEntity>> =
         database.cookingDao().observeConsumptionsForMeal(cookedMealId)
+
+    private val removedState = MutableStateFlow<RemovedCooked?>(null)
+    val removed: StateFlow<RemovedCooked?> = removedState.asStateFlow()
+
+    fun remove(id: String) {
+        viewModelScope.launch {
+            runCatching {
+                val dao = database.cookingDao()
+                val meal = dao.getCookedMeal(id) ?: return@runCatching
+                val rows = dao.getConsumptionsForMeal(id)
+                dao.deleteCookedMeal(id)
+                removedState.value = RemovedCooked(meal, rows)
+            }
+        }
+    }
+
+    fun undoRemove() {
+        val last = removedState.value ?: return
+        removedState.value = null
+        viewModelScope.launch { runCatching { database.cookingDao().restoreCookedMeal(last.meal, last.rows) } }
+    }
+
+    fun dismissRemoved() {
+        removedState.value = null
+    }
+
+    /** Moves the cooked date, keeping the time of day. */
+    fun changeDate(entry: CookedEntry, date: LocalDate) {
+        val zone = ZoneId.systemDefault()
+        val at = Instant.ofEpochMilli(entry.cookedAtEpochMillis).atZone(zone).with(date).toInstant().toEpochMilli()
+        viewModelScope.launch { runCatching { database.cookingDao().updateCookedAt(entry.id, at) } }
+    }
 
     fun rate(entry: CookedEntry, stars: Int, review: String) {
         if (stars !in 1..5) return

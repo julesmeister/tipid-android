@@ -49,4 +49,10 @@ internal object TipidViewState {
     fun saveGroceryShowWeek(context: Context, showWeek: Boolean) {
         prefs(context).edit().putBoolean("grocery_show_week", showWeek).apply()
     }
+
+    fun loadFlowMealFraction(context: Context): Float = prefs(context).getFloat("flow_meal_fraction", 0.44f).coerceIn(0.32f, 0.58f)
+
+    fun saveFlowMealFraction(context: Context, value: Float) {
+        prefs(context).edit().putFloat("flow_meal_fraction", value).apply()
+    }
 }

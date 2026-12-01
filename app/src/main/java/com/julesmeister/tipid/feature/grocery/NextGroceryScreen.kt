@@ -19,6 +19,8 @@ import com.julesmeister.tipid.domain.model.GroceryItem
 import com.julesmeister.tipid.feature.planner.CalendarLogic
 import com.julesmeister.tipid.ui.components.TipidHeaderPill
 import com.julesmeister.tipid.ui.components.TipidHeaderStepper
+import com.julesmeister.tipid.ui.components.TipidChip
+import com.julesmeister.tipid.ui.components.TipidChipSize
 import com.julesmeister.tipid.ui.components.TipidListEmpty
 import com.julesmeister.tipid.ui.components.TipidPrimaryButton
 import com.julesmeister.tipid.ui.components.TipidScreen
@@ -57,6 +59,9 @@ private fun NextGroceryContent(
     val covers by photoModel.covers.collectAsStateWithLifecycle()
     var photoRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
     val showWeek by viewModel.showWeekState.collectAsStateWithLifecycle()
+    var flowMode by rememberSaveable { mutableStateOf(false) }
+    val pantryItems by viewModel.pantryItems.collectAsStateWithLifecycle()
+    val flowPriceRows by viewModel.priceObservationsState.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<GroceryItem?>(null) }
     val today = remember { LocalDate.now() }
     val currentWeek = remember { CalendarLogic.weekStart(today) }
@@ -115,6 +120,12 @@ private fun NextGroceryContent(
             onOpenPhotos = { photoRecipeId = it }
         )
         state.message?.let { NextGroceryNotice(message = it, onDismiss = viewModel::clearMessage) }
+        if (!showWeek) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TipidChip(label = "Shopping list", selected = !flowMode, size = TipidChipSize.Medium, onClick = { flowMode = false })
+                TipidChip(label = "Ingredient flow", selected = flowMode, size = TipidChipSize.Medium, onClick = { flowMode = true })
+            }
+        }
         if (showWeek) {
             NextGroceryWeekPlanner(
                 weekStart = weekStart,
@@ -126,6 +137,8 @@ private fun NextGroceryContent(
                 onAssign = viewModel::assignWeekMeal,
                 onRemove = viewModel::removeWeekMeal
             )
+        } else if (flowMode) {
+            IngredientFlowView(plans = weekPlans, picked = gallery.second, recipes = gallery.first, pantry = pantryItems, onAddToGrocery = { viewModel.add(it) }, prices = flowPriceRows)
         } else if (wide) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

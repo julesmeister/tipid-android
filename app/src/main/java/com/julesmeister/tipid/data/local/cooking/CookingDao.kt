@@ -3,6 +3,7 @@ package com.julesmeister.tipid.data.local.cooking
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -95,4 +96,23 @@ interface CookingDao {
     fun observeConsumptionsForMeal(
         cookedMealId: String
     ): Flow<List<PantryConsumptionEntity>>
+
+    @Query("SELECT * FROM cooked_meals WHERE id = :id LIMIT 1")
+    suspend fun getCookedMeal(id: String): CookedMealEntity?
+
+    @Query("SELECT * FROM pantry_consumptions WHERE cookedMealId = :id")
+    suspend fun getConsumptionsForMeal(id: String): List<PantryConsumptionEntity>
+
+    /** Removes a history entry. Its pantry_consumptions rows cascade. Pantry stock is not refilled. */
+    @Query("DELETE FROM cooked_meals WHERE id = :id")
+    suspend fun deleteCookedMeal(id: String)
+
+    @Query("UPDATE cooked_meals SET cookedAtEpochMillis = :at WHERE id = :id")
+    suspend fun updateCookedAt(id: String, at: Long)
+
+    @Transaction
+    suspend fun restoreCookedMeal(meal: CookedMealEntity, rows: List<PantryConsumptionEntity>) {
+        insertCookedMeal(meal)
+        if (rows.isNotEmpty()) insertConsumptions(rows)
+    }
 }

@@ -38,4 +38,26 @@ class NextGroceryLogicTest {
             listOf(recipe), emptyList(), emptyList())
         assertEquals(0, result.size)
     }
+
+    @Test fun sharedIngredientIsMergedAcrossMeals() {
+        val second = PantryRecipe(
+            "r2", "Pancit", "Dinner", 2,
+            listOf(PantryRecipeIngredient("soy sauce", "Soy sauce", 0.1, PantryUnit.LITER)),
+            emptyList(), 0
+        )
+        val plan2 = plan.copy(id = "m2", date = today.plusDays(2), title = "Pancit", recipeId = "r2")
+        val result = NextGroceryLogic.build(today, listOf(plan, plan2), listOf(recipe, second),
+            listOf(pantry(50.0)), emptyList())
+        assertEquals(1, result.size)
+        assertEquals(250.0, result.single().quantity, 0.001)
+        assertEquals(listOf("Adobo", "Pancit"), result.single().recipeNames)
+    }
+
+    @Test fun onlyMealsInsideTheRangeCount() {
+        val later = plan.copy(id = "m3", date = today.plusDays(10))
+        assertEquals(0, NextGroceryLogic.build(today, listOf(later), listOf(recipe), emptyList(), emptyList()).size)
+        val inRange = NextGroceryLogic.build(today, listOf(later), listOf(recipe), emptyList(), emptyList(),
+            today.plusDays(7), today.plusDays(13))
+        assertEquals(200.0, inRange.single().quantity, 0.001)
+    }
 }

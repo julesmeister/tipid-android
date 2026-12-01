@@ -44,10 +44,11 @@ object NextGroceryLogic {
         plans: List<MealPlan>,
         recipes: List<PantryRecipe>,
         pantry: List<PantryItem>,
-        groceries: List<GroceryItem>
+        groceries: List<GroceryItem>,
+        from: LocalDate = today,
+        to: LocalDate = today.plusDays(7)
     ): List<NextGrocerySuggestion> {
         val recipeMap = recipes.associateBy { it.id }
-        val horizon = today.plusDays(7)
         data class Demand(
             val name: String,
             val unit: PantryUnit,
@@ -56,7 +57,7 @@ object NextGroceryLogic {
             val earliest: LocalDate
         )
         val demands = mutableMapOf<String, Demand>()
-        plans.filter { !it.date.isBefore(today) && !it.date.isAfter(horizon) }
+        plans.filter { !it.date.isBefore(from) && !it.date.isAfter(to) }
             .forEach { plan ->
                 val recipe = recipeMap[plan.recipeId] ?: return@forEach
                 val factor = plan.servings.toDouble() / recipe.servings.coerceAtLeast(1)

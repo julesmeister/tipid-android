@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +44,9 @@ internal fun CookingHistorySection(
     val ratingModel: MealRatingViewModel = hiltViewModel()
     val ratings by ratingModel.ratings.collectAsState()
     var target: CookingHistoryMeal? by remember { mutableStateOf(null) }
+    val historyModel: CookedMealsViewModel = hiltViewModel()
+    var viewAll by rememberSaveable { mutableStateOf(false) }
+    if (viewAll) CookingHistoryScreen(model = historyModel, onBack = { viewAll = false })
     val recent = meals.take(8)
     if (recent.isEmpty()) {
         Column(
@@ -61,21 +65,26 @@ internal fun CookingHistorySection(
         modifier = modifier,
         title = "Cooking history",
         count = recent.size,
+        actionLabel = "View all",
+        onAction = { viewAll = true },
         footer = if (meals.size > recent.size) {
-            "Showing the 8 most recent cooked meals."
+            "Showing the 8 most recent of " + meals.size + " cooked meals."
         } else {
             "Tap Rate to score a meal and add a review."
         }
     ) {
         recent.forEachIndexed { index, meal ->
+            CookedSwipeRow(id = meal.id, onRemove = { historyModel.remove(meal.id) }) {
             CookingHistoryMealRow(
                 meal = meal,
                 rating = ratings.firstOrNull { it.cookedMealId == meal.id },
                 showDivider = index < recent.lastIndex,
                 onRate = { target = meal }
-            )
+                )
+                }
         }
     }
+    CookedRemovedBar(model = historyModel)
     val active = target
     if (active != null) {
         val existing = ratings.firstOrNull { it.cookedMealId == active.id }

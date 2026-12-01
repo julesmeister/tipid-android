@@ -71,6 +71,7 @@ class NextGroceryViewModel @Inject constructor(
     private val allRecipes = recipeRepository.observeAll()
     private val allPantry = pantryRepository.observeAll()
     private val allGroceries = groceryRepository.observeAll()
+    val pantryItems = allPantry.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
     private val weekStart = MutableStateFlow(TipidViewState.loadGrocery(appContext, today).weekStart)
     val weekStartState: StateFlow<LocalDate> = weekStart
 
@@ -98,6 +99,7 @@ class NextGroceryViewModel @Inject constructor(
             (id to servings.coerceIn(1, 50))
     }
     private val priceObservations = purchaseDao.observePriceObservations()
+    val priceObservationsState = priceObservations.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
     private val message = MutableStateFlow<String?>(null)
     private val addLock = Mutex()
     val groceryItems = groceryRepository.observeRemaining().stateIn(
@@ -181,7 +183,7 @@ class NextGroceryViewModel @Inject constructor(
     }
 
     private val suggestionsSource = combine(
-        allPlans, selectedRecipePlans, allRecipes, allPantry, allGroceries
+        weekPlans, selectedRecipePlans, allRecipes, allPantry, allGroceries, weekStart
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val plans = values[0] as List<MealPlan>
@@ -193,7 +195,10 @@ class NextGroceryViewModel @Inject constructor(
         val pantry = values[3] as List<com.julesmeister.tipid.domain.model.PantryItem>
         @Suppress("UNCHECKED_CAST")
         val groceries = values[4] as List<GroceryItem>
-        NextGroceryLogic.build(today, plans + selected, recipes, pantry, groceries)
+        val start = values[5] as LocalDate
+        val from = maxOf(start, today)
+        val to = start.plusDays(6)
+        NextGroceryLogic.build(today, plans + selected.map { it.copy(date = from) }, recipes, pantry, groceries, from, to)
     }.flowOn(Dispatchers.Default)
 
     private val combinedSuggestions = suggestionsSource.shareIn(
