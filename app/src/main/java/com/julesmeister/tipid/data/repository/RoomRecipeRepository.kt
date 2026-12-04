@@ -65,7 +65,13 @@ class RoomRecipeRepository @Inject constructor(
                     revision = (previous?.revision ?: 0) + 1
                 )
             }
-            dao.replace(row, rows.ingredients, rows.steps)
+            val carried = dao.getById(recipe.id)?.steps.orEmpty()
+                .filter { it.durationSeconds != null }
+                .associate { it.text.trim().lowercase() to it.durationSeconds }
+            val keptSteps = rows.steps.map { s ->
+                if (s.durationSeconds != null) s else s.copy(durationSeconds = carried[s.text.trim().lowercase()])
+            }
+            dao.replace(row, rows.ingredients, keptSteps)
         }
     }
 
@@ -84,6 +90,11 @@ class RoomRecipeRepository @Inject constructor(
         dao.deleteEditable(recipeId)
     }
     
+    override suspend fun setStepSeconds(recipeId: String, seconds: Map<Int, Int>) {
+        if (seconds.isEmpty()) return
+        dao.saveStepSeconds(recipeId, seconds, System.currentTimeMillis())
+    }
+
     override suspend fun ensureSeeded(pending: List<PantryRecipe>) {
         val catalog = DevelopmentRecipeCatalog.recipes
         if (dao.countBySource(RecipeSource.CATALOG.name) < catalog.size) {

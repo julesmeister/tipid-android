@@ -96,6 +96,7 @@ class CalendarViewModel @Inject constructor(
     private val pantryRepository: PantryRepository,
     private val database: TipidDatabase,
     private val recipeRepository: RecipeRepository,
+    private val cookingSessions: com.julesmeister.tipid.feature.cooking.CookingSessionStore,
     @ApplicationContext private val appContext: Context
 ) : ViewModel() {
 
@@ -451,10 +452,21 @@ class CalendarViewModel @Inject constructor(
         }
     }
 
-    fun openCooking(
-        meal: CalendarPlannedMeal
-    ) {
-        val recipeId = meal.recipeId ?: return
+    /** Starts cooking mode for a recipe with steps; recipes without steps go straight to the record sheet. */
+    fun openCooking(meal: CalendarPlannedMeal) {
+        val linkedId = meal.recipeId ?: return
+        val linked = (storedRecipes.value + DevelopmentRecipeCatalog.recipes).firstOrNull { it.id == linkedId } ?: return
+        if (linked.steps.any { it.isNotBlank() }) {
+            transient.update { it.copy(editor = null) }
+            cookingSessions.start(meal.id, linked, meal.servings)
+        } else {
+            openCookingSheet(meal.id, linkedId, meal.servings)
+        }
+    }
+    
+    /** Opens the sheet that records the cooked meal and takes ingredients from the Pantry. */
+    internal fun openCookingSheet(mealId: String, recipeId: String, plannedServings: Int) {
+        val meal = CookingSheetTarget(mealId, plannedServings)
         val recipe =
             (storedRecipes.value + DevelopmentRecipeCatalog.recipes)
                 .firstOrNull {
@@ -1030,3 +1042,5 @@ private fun MealPlan.toCalendarMeal():
         missingIngredientCountAtPlanning =
             missingIngredientCountAtPlanning
     )
+
+private data class CookingSheetTarget(val id: String, val servings: Int)

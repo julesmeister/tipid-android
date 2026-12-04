@@ -60,6 +60,10 @@ private fun NextGroceryContent(
     var photoRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
     val showWeek by viewModel.showWeekState.collectAsStateWithLifecycle()
     var flowMode by rememberSaveable { mutableStateOf(false) }
+    var reviewMode by rememberSaveable { mutableStateOf(false) }
+    val reviewRows by viewModel.reviewRows.collectAsStateWithLifecycle()
+    val reviewMoved by viewModel.reviewMovedState.collectAsStateWithLifecycle()
+    val lastMove by viewModel.lastReviewMoveState.collectAsStateWithLifecycle()
     val pantryItems by viewModel.pantryItems.collectAsStateWithLifecycle()
     val flowPriceRows by viewModel.priceObservationsState.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<GroceryItem?>(null) }
@@ -67,6 +71,34 @@ private fun NextGroceryContent(
     val currentWeek = remember { CalendarLogic.weekStart(today) }
     val toBuy = state.toBuy
     val listedTotal = groceryItems.sumOf { it.estimatedPrice ?: 0.0 }
+    val breakdown by viewModel.costBreakdown.collectAsStateWithLifecycle()
+    val aiUndo by viewModel.aiPriceUndoState.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val tripCard: @Composable () -> Unit = {
+        NextGroceryEstimateCard(
+            prices, listedTotal, groceryItems.size,
+            onCopyPrompt = {
+                viewModel.aiPricePrompt()?.let { text ->
+                    context.getSystemService(android.content.ClipboardManager::class.java)
+                        ?.setPrimaryClip(android.content.ClipData.newPlainText("Tipid price prompt", text))
+                    android.widget.Toast.makeText(context, "Prompt copied. Paste it into any AI, then copy its reply.",
+                        android.widget.Toast.LENGTH_LONG).show()
+                }
+            },
+            onPastePrices = {
+                val clip = context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
+                val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context).toString() else ""
+                if (text.isBlank()) {
+                    android.widget.Toast.makeText(context, "Copy the AI reply first.", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    viewModel.applyAiPrices(text)
+                }
+            },
+            canUndoPrices = aiUndo.isNotEmpty(),
+            onUndoPrices = viewModel::undoAiPrices
+        )
+        NextGroceryCostBreakdownCard(breakdown)
+    }
     val wide = tipidPageColumnsFor(tipidScreenWidth()) > 1
     editing?.let { item ->
         GroceryEditSheet(
@@ -122,8 +154,9 @@ private fun NextGroceryContent(
         state.message?.let { NextGroceryNotice(message = it, onDismiss = viewModel::clearMessage) }
         if (!showWeek) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TipidChip(label = "Shopping list", selected = !flowMode, size = TipidChipSize.Medium, onClick = { flowMode = false })
-                TipidChip(label = "Ingredient flow", selected = flowMode, size = TipidChipSize.Medium, onClick = { flowMode = true })
+                TipidChip(label = "Shopping list", selected = !flowMode && !reviewMode, size = TipidChipSize.Medium, onClick = { flowMode = false; reviewMode = false })
+                TipidChip(label = "Ingredient flow", selected = flowMode && !reviewMode, size = TipidChipSize.Medium, onClick = { flowMode = true; reviewMode = false })
+                TipidChip(label = if (reviewRows.isEmpty()) "Review list" else "Review list \u00B7 " + reviewRows.size, selected = reviewMode, size = TipidChipSize.Medium, onClick = { reviewMode = true; flowMode = false })
             }
         }
         if (showWeek) {
@@ -136,6 +169,12 @@ private fun NextGroceryContent(
                 selected = gallery.second,
                 onAssign = viewModel::assignWeekMeal,
                 onRemove = viewModel::removeWeekMeal
+            )
+        } else if (reviewMode) {
+            NextGroceryReviewView(
+                rows = reviewRows, moved = reviewMoved, lastMove = lastMove, onEdit = { editing = it },
+                onToPantry = viewModel::moveToPantry, onToBuy = viewModel::moveToBuy, onMoveBack = viewModel::moveBack,
+                onRemove = viewModel::removeReviewItems, onUndo = viewModel::undoReviewMove, onDismissUndo = viewModel::dismissReviewMove
             )
         } else if (flowMode) {
             IngredientFlowView(plans = weekPlans, picked = gallery.second, recipes = gallery.first, pantry = pantryItems, onAddToGrocery = { viewModel.add(it) }, prices = flowPriceRows)
@@ -155,12 +194,12 @@ private fun NextGroceryContent(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    NextGroceryEstimateCard(prices, listedTotal, groceryItems.size)
+                    tripCard()
                     NextGroceryGroceryList(items = groceryItems, onEdit = { editing = it })
                 }
             }
         } else {
-            NextGroceryEstimateCard(prices, listedTotal, groceryItems.size)
+            tripCard()
             ToBuySection(toBuy, prices, viewModel)
             NextGroceryGroceryList(items = groceryItems, onEdit = { editing = it })
         }

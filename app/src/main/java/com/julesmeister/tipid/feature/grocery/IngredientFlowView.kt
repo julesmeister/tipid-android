@@ -81,6 +81,7 @@ internal fun IngredientFlowView(plans: List<MealPlan>, picked: Map<String, Int>,
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         FlowSummary(full)
         FlowPriceTotal(full, priced)
+        FlowMealCosts(full, priced) { openMeal = it }
         if (edits.count > 0) FlowEditsBar(edits.count) { edits = FlowEdits() }
         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TipidChip(label = "Whole week", selected = day == null, size = TipidChipSize.Medium, onClick = { day = null })

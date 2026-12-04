@@ -40,6 +40,9 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/tipid_receipt_capture_paths" />
         </provider>
+            <receiver
+            android:name="com.julesmeister.tipid.feature.cooking.CookingTimerReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

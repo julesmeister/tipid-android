@@ -10,7 +10,9 @@ data class PantryRecipe(
     val servings: Int,
     val ingredients: List<PantryRecipeIngredient>,
     val steps: List<String>,
-    val artworkSeed: Int
+    val artworkSeed: Int,
+    /** Optional seconds each step takes, by step index. */
+    val stepSeconds: Map<Int, Int> = emptyMap()
 )
 
 data class PantryRecipeIngredient(

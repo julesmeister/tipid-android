@@ -81,5 +81,7 @@ data class RecipeIngredientEntity(
 data class RecipeStepEntity(
     val recipeId: String,
     val position: Int,
-    val text: String
+    val text: String,
+    /** Optional time this step takes, in seconds. */
+    val durationSeconds: Int? = null
 )

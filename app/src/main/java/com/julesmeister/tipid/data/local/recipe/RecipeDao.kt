@@ -101,6 +101,20 @@ interface RecipeDao {
         }
     }
 
+    /** Saves how long a recipe step takes. */
+    @Query("UPDATE recipe_steps SET durationSeconds = :seconds WHERE recipeId = :recipeId AND position = :position")
+    suspend fun setStepSeconds(recipeId: String, position: Int, seconds: Int?)
+
+    @Query("UPDATE recipes SET revision = revision + 1, updatedAtEpochMillis = :now WHERE id = :recipeId AND source != 'CATALOG'")
+    suspend fun touchRecipe(recipeId: String, now: Long)
+
+    /** Saves step times and bumps the recipe revision, atomically. */
+    @Transaction
+    suspend fun saveStepSeconds(recipeId: String, seconds: Map<Int, Int>, now: Long) {
+        seconds.forEach { (position, value) -> setStepSeconds(recipeId, position, value) }
+        touchRecipe(recipeId, now)
+    }
+
     /** Replaces one recipe with its ingredients and steps atomically. */
     @Transaction
     suspend fun replace(

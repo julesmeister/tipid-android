@@ -101,7 +101,11 @@ private fun estimateSubtitle(prices: NextGroceryPriceSummary, listedCount: Int):
 internal fun NextGroceryEstimateCard(
     prices: NextGroceryPriceSummary,
     listedTotal: Double,
-    listedCount: Int
+    listedCount: Int,
+    onCopyPrompt: (() -> Unit)? = null,
+    onPastePrices: (() -> Unit)? = null,
+    canUndoPrices: Boolean = false,
+    onUndoPrices: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -114,12 +118,17 @@ internal fun NextGroceryEstimateCard(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "TRIP ESTIMATE",
-                style = MaterialTheme.typography.labelSmall,
-                letterSpacing = 1.4.sp,
-                color = colors.inverseOnSurface.copy(alpha = 0.68f)
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "TRIP ESTIMATE",
+                    style = MaterialTheme.typography.labelSmall,
+                    letterSpacing = 1.4.sp,
+                    color = colors.inverseOnSurface.copy(alpha = 0.68f),
+                    modifier = Modifier.weight(1f)
+                )
+                if (onCopyPrompt != null) EstimatePill("\u29C9 Copy prompt", onCopyPrompt)
+                if (onPastePrices != null) EstimatePill("\u2398 Paste", onPastePrices)
+            }
             Text(
                 text = nextGroceryPeso(prices.lowestRecordedTotal + listedTotal),
                 style = MaterialTheme.typography.headlineMedium
@@ -129,6 +138,13 @@ internal fun NextGroceryEstimateCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.inverseOnSurface.copy(alpha = 0.8f)
             )
+            if (canUndoPrices) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = "Prices updated from the AI reply", style = MaterialTheme.typography.labelMedium,
+                        color = colors.inverseOnSurface.copy(alpha = 0.8f), modifier = Modifier.weight(1f))
+                    EstimatePill("Undo", onUndoPrices)
+                }
+            }
             prices.stores.take(3).forEach { store ->
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -393,4 +409,16 @@ private fun GroceryEditGrip() {
                 .background(MaterialTheme.colorScheme.outline)
         )
     }
+}
+
+@Composable
+private fun EstimatePill(label: String, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = colors.inverseOnSurface,
+        modifier = Modifier.clip(CircleShape).background(colors.inverseOnSurface.copy(alpha = 0.14f))
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 5.dp)
+    )
 }

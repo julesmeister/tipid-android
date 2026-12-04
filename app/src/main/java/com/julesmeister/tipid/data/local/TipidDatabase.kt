@@ -54,10 +54,11 @@ import com.julesmeister.tipid.data.local.purchase.PurchaseItemEntity
           HouseholdMemberEntity::class,
             MealPhotoEntity::class
     ],
-    version = 17,
+    version = 18,
     autoMigrations = [
         AutoMigration(from = 15, to = 16),
-        AutoMigration(from = 16, to = 17)
+        AutoMigration(from = 16, to = 17),
+        AutoMigration(from = 17, to = 18)
     ],
     exportSchema = true
 )

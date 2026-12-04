@@ -36,6 +36,9 @@ interface RecipeRepository {
         throw UnsupportedOperationException("This repository cannot delete recipes.")
     }
     
+    /** Saves how long recipe steps take (step index to seconds). */
+    suspend fun setStepSeconds(recipeId: String, seconds: Map<Int, Int>) {}
+
     /** Seeds the catalog once and imports recipes saved before Room storage existed. */
     suspend fun ensureSeeded(pending: List<PantryRecipe> = emptyList())
 }

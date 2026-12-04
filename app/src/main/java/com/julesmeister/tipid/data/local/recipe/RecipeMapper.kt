@@ -30,6 +30,7 @@ internal fun RecipeWithDetails.toDomain(): PantryRecipe =
                 )
             },
         steps = steps.sortedBy { it.position }.map { it.text },
+            stepSeconds = steps.filter { it.durationSeconds != null }.associate { it.position to (it.durationSeconds ?: 0) }.filterValues { it > 0 },
         artworkSeed = recipe.artworkSeed
     )
 
@@ -63,7 +64,7 @@ internal fun PantryRecipe.toRows(
             )
         },
         steps = steps.mapIndexed { index, step ->
-            RecipeStepEntity(recipeId = recipeId, position = index, text = step)
+            RecipeStepEntity(recipeId = recipeId, position = index, text = step, durationSeconds = stepSeconds[index])
         }
     )
 }
